@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M0
-- **State:** both models run on the RTX 2000E. The voice test did not run yet
-- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge `model-results` and use it as the first real test of `update.sh`. Then the voice test (Part 3). Then the hourly timer in User Scripts
+- **State:** both models run on the RTX 2000E. The updater works on the server. In the first solo voice test, the bot joined and noticed the speaker, but it could not join again after `reconnect` (issue 4)
+- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge `fix-reconnect`, run `update.sh`, build the voice test again and repeat the 2-minute solo test. Then the full test with a friend. Then the hourly timer in User Scripts
 
 ## Session rules
 
@@ -38,7 +38,8 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Create the project layout
 - [x] Push to the private GitHub repository (merged into `main`)
 - [x] Automatic update script `deploy/update.sh`. 16 tests pass in `tests/test_update.sh`, with a fake docker
-- [ ] Automatic update works on the real server
+- [x] Update script works on the real server (`e6fe44b` to `99effb0`)
+- [ ] Hourly timer for the update script
 - [x] Docker Compose with the RTX 2000E selected by its GPU ID (configuration checked only)
 - [x] LLM check script
 - [x] Voice test bot
@@ -111,6 +112,7 @@ States: open, fixed, watching.
 | 1 | A speaker becomes silent for the bot | Voice, discord.js library | 0 (found in source code) | The library closes the audio stream after repeated decryption failures | | Subscribe again on the next speech. Counted as "stream restarts" in the voice test | watching |
 | 2 | Voice keys can show in logs | Voice, discord.js library | 0 (found in source code) | Debug messages contain session data | | Never print debug messages. Only count them | watching |
 | 3 | Containers cannot reach the LLM | llama.cpp | 0 (found in documents) | New versions use port 9931 as default | | Port 8080 is set in `docker-compose.yml` | fixed |
+| 4 | "The operation was aborted" after `/osrs-voicetest reconnect` | Voice test bot | 1 | Our error. `disconnect()` in the discord.js library erases the channel ID, thus `rejoin()` asked for no channel | | Give the channel ID to `rejoin()`. Test in `bot/src/reconnect.test.ts` fails without the fix. The real bot must use the same function | watching, until the test with Discord passes |
 
 ## Session notes
 
@@ -138,6 +140,7 @@ States: open, fixed, watching.
 | 2026-12-29 | LLM memory, 16k context | Qwen 3.5 9B Q6_K: 7101 MiB. Gemma 4 12B QAT Q4: 7393 MiB | 12 GB maximum with context |
 | 2026-12-29 | LLM speed, 1.9k token prompt | Qwen: read 1117, write 26 tokens/s, mean 3.2 s. Gemma: read 949, write 26 tokens/s, mean 2.7 s | Record only |
 | 2026-12-29 | LLM first check, 6 questions | Qwen: script 6 of 6, but 1 answer was wrong (ironman) and 2 had false or mixed facts. Gemma: 5 of 6, 1 wrong (ironman), no false extra facts | Real test is in M3 |
+| 2026-12-29 | LLM check again, with the effect of the account type in the prompt | Gemma: 6 of 6, all answers correct when read. Mean 2.9 s | |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |

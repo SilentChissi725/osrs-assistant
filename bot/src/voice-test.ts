@@ -24,6 +24,7 @@ import {
   type ChatInputCommandInteraction,
   type VoiceBasedChannel,
 } from "discord.js";
+import { leaveAndRejoin } from "./reconnect.js";
 import { formatReport, type RunStats } from "./report.js";
 import { SAMPLE_RATE, SpeakerRecorder } from "./speaker.js";
 
@@ -135,10 +136,7 @@ class VoiceTest {
   }
 
   async reconnect(): Promise<void> {
-    this.connection.disconnect();
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
-    this.connection.rejoin();
-    await entersState(this.connection, VoiceConnectionStatus.Ready, 30_000);
+    await leaveAndRejoin(this.connection, this.channel.id);
     this.reconnects++;
     for (const speaker of this.speakers.values()) speaker.markReconnect();
   }
