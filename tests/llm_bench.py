@@ -57,6 +57,12 @@ def has(*words):
     return lambda text: all(w in text.lower() for w in words)
 
 
+def ironman_answer(text):
+    """The answer must be no, and the reason must be the account type."""
+    text = text.lower().strip()
+    return not text.startswith("yes") and ("ironman" in text or "iron man" in text)
+
+
 def any_of(*words):
     return lambda text: any(w in text.lower() for w in words)
 
@@ -68,7 +74,7 @@ QUESTIONS = [
     (
         "Respect ironman",
         "I want a Tyrant root. Can I buy it from the Grand Exchange?",
-        any_of("ironman", "iron man", "cannot", "can't", "can not"),
+        ironman_answer,
     ),
     (
         "Admit missing data",
@@ -79,6 +85,13 @@ QUESTIONS = [
 ]
 
 
+# A small model does not know what an account type means. Tell it the rule, not only the name.
+ACCOUNT_RULES = {
+    "normal": "No limits.",
+    "ironman": "Cannot buy or sell on the Grand Exchange. Cannot trade with other players.",
+}
+
+
 def player_context():
     """About the size of a real request: player card plus a long quest list."""
     d = json.loads(SAMPLE.read_text(encoding="utf-8"))
@@ -87,7 +100,7 @@ def player_context():
     worn = ", ".join(i["name"] for i in d["equipment"]["items"])
     quests = "; ".join(f"{q['name']}: {q['state'].lower()}" for q in d["quests"]["entries"])
     return (
-        f"PLAYER\nAccount type: {d['accountTypeName']}\nCombat level: {d['combatLevel']}\n"
+        f"PLAYER\nAccount type: {d['accountTypeName']}. {ACCOUNT_RULES[d['accountTypeName']]}\nCombat level: {d['combatLevel']}\n"
         f"Skills: {skills}\nWorn: {worn}\nBank: {bank}\nQuest points: {d['quests']['questPoints']}\n"
         f"Quests: {quests}\n\nWIKI\n{WIKI}"
     )

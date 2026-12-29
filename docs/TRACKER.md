@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M0
-- **State:** test kit is built. It passed its automatic tests, but it did not run on the real server or with real Discord voice yet
-- **Next step:** owner follows `README.md`, one step at a time. Part 1 step 1 (check tools) passed. The kit is merged into `main`. The server has git, ssh and User Scripts. Now: README Part 1 step 2 (read-only key for GitHub), then merge branch `auto-update`, then clone
+- **State:** both models run on the RTX 2000E. The voice test did not run yet
+- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge `model-results` and use it as the first real test of `update.sh`. Then the voice test (Part 3). Then the hourly timer in User Scripts
 
 ## Session rules
 
@@ -42,7 +42,7 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Docker Compose with the RTX 2000E selected by its GPU ID (configuration checked only)
 - [x] LLM check script
 - [x] Voice test bot
-- [ ] Run llama.cpp with each test model. Record memory and speed
+- [x] Run llama.cpp with each test model. Record memory and speed
 - [ ] Voice receive test: 2 speakers, 10 minutes, 1 reconnect
 - [ ] Decide: continue with voice, or change the plan
 
@@ -114,6 +114,8 @@ States: open, fixed, watching.
 
 ## Session notes
 
+- 2026-12-29: both models failed the ironman question. The prompt gave only the name of the account type. Rule for the player card: give the effect of a fact, not only its name. The check in `llm_bench.py` was also too weak (it accepted the word "cannot"). It is now strict.
+- 2026-12-29: Gemma is the temporary model. It added fewer false facts. Six questions are not sufficient for a decision.
 - 2026-12-29: the first search for secrets before a push gave an error but showed "none". Second check was correct: no secrets. Rule: a check must stop on an error and must first find a fake value.
 
 ## Decision log
@@ -133,8 +135,9 @@ States: open, fixed, watching.
 | Date | What | Result | Target |
 |---|---|---|---|
 | 2026-12-29 | Server | Host name `Unraid`, Unraid 7.1.4, git 2.49.0. Docker Compose 2.40.3. NVIDIA driver 580.82.09, CUDA 13.0. RTX 2000E: 0 of 16380 MiB used. RTX A2000: 0 of 6138 MiB used | Both cards visible |
-| | LLM memory | | 12 GB maximum with context |
-| | LLM speed | | Record only |
+| 2026-12-29 | LLM memory, 16k context | Qwen 3.5 9B Q6_K: 7101 MiB. Gemma 4 12B QAT Q4: 7393 MiB | 12 GB maximum with context |
+| 2026-12-29 | LLM speed, 1.9k token prompt | Qwen: read 1117, write 26 tokens/s, mean 3.2 s. Gemma: read 949, write 26 tokens/s, mean 2.7 s | Record only |
+| 2026-12-29 | LLM first check, 6 questions | Qwen: script 6 of 6, but 1 answer was wrong (ironman) and 2 had false or mixed facts. Gemma: 5 of 6, 1 wrong (ironman), no false extra facts | Real test is in M3 |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |
