@@ -1,0 +1,10 @@
+.env
+node_modules/
+dist/
+__pycache__/
+data/
+models/
+*.gguf
+*.wav
+*.db
+*.parquet
