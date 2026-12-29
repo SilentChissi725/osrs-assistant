@@ -130,12 +130,11 @@ flowchart LR
 
 ### GPU memory budget, 16 GB
 
-These are estimates. Measure them in M0.
+The LLM value is measured (2026-12-29). The other values are estimates.
 
-| Item | Estimate |
+| Item | Memory |
 |---|---|
-| LLM, 9B to 12B, 4-bit to 6-bit | 6 to 10 GB |
-| LLM context, 16k tokens | 1 to 2 GB |
+| LLM with 16k context | 7.1 GB (Qwen 3.5 9B Q6_K), 7.4 GB (Gemma 4 12B QAT Q4) |
 | STT, Whisper large-v3-turbo, int8 | 1.5 to 2 GB |
 | TTS and wake word | 0 GB, on CPU |
 | Free reserve | 2 GB minimum |
@@ -295,7 +294,7 @@ Steps:
 1. **Identify the player** from the Discord user ID. Load the active account.
 2. **Find names** in the question (quests, items, monsters, places) with the wiki page list. This also corrects STT errors such as "bear oaks" for "Barrows".
 3. **Search** the wiki copy by words and by meaning. Keep the best 4 to 6 parts.
-4. **Add the player card**, about 400 tokens: account type, levels, combat level, slayer task, quest points, wealth, data age.
+4. **Add the player card**, about 400 tokens: account type, levels, combat level, slayer task, quest points, wealth, data age. Give the effect of a fact, not only its name. Example: "ironman: cannot use the Grand Exchange".
 5. **Let the LLM call tools** for exact facts.
 6. **Write the answer** with wiki links. For voice, use 1 to 3 short sentences and no links.
 
