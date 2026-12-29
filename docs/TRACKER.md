@@ -6,7 +6,7 @@ Read this file at the start of each work session. Update it at the end of each w
 
 - **Milestone:** M0
 - **State:** test kit is built. It passed its automatic tests, but it did not run on the real server or with real Discord voice yet
-- **Next step:** owner follows `README.md`, one step at a time. Part 1 step 1 (check tools) passed. Now at Part 1 step 2 (unpack the kit)
+- **Next step:** owner follows `README.md`, one step at a time. Part 1 step 1 (check tools) passed. The kit is merged into `main`. The server has git, ssh and User Scripts. Now: README Part 1 step 2 (read-only key for GitHub), then merge branch `auto-update`, then clone
 
 ## Session rules
 
@@ -36,7 +36,9 @@ Read this file at the start of each work session. Update it at the end of each w
 
 ### M0 Base and risk test
 - [x] Create the project layout
-- [x] Push to the private GitHub repository (branch `m0-test-kit`, owner merges it)
+- [x] Push to the private GitHub repository (merged into `main`)
+- [x] Automatic update script `deploy/update.sh`. 16 tests pass in `tests/test_update.sh`, with a fake docker
+- [ ] Automatic update works on the real server
 - [x] Docker Compose with the RTX 2000E selected by its GPU ID (configuration checked only)
 - [x] LLM check script
 - [x] Voice test bot
@@ -110,6 +112,10 @@ States: open, fixed, watching.
 | 2 | Voice keys can show in logs | Voice, discord.js library | 0 (found in source code) | Debug messages contain session data | | Never print debug messages. Only count them | watching |
 | 3 | Containers cannot reach the LLM | llama.cpp | 0 (found in documents) | New versions use port 9931 as default | | Port 8080 is set in `docker-compose.yml` | fixed |
 
+## Session notes
+
+- 2026-12-29: the first search for secrets before a push gave an error but showed "none". Second check was correct: no secrets. Rule: a check must stop on an error and must first find a fake value.
+
 ## Decision log
 
 | Date | Decision | Reason |
@@ -120,12 +126,13 @@ States: open, fixed, watching.
 | 2026-12-29 | Keep data on `/mnt/user`. One writer for each database, no WAL mode, daily backup | Owner wants overflow to the array |
 | 2026-12-29 | Claude uses only the `osrs-assistant` repository for this project | The Claude app can see all repositories of the owner, for future projects |
 | 2026-12-29 | New code goes on a branch. The owner merges it into `main` | The owner can look at each change first |
+| 2026-12-29 | The server updates itself from `main`. It pulls with a read-only key for this repository only. It never updates from other branches | Owner's request. A merge by the owner is the approval |
 
 ## Measurements
 
 | Date | What | Result | Target |
 |---|---|---|---|
-| 2026-12-29 | Server | Host name `Unraid`. Docker Compose 2.40.3. NVIDIA driver 580.82.09, CUDA 13.0. RTX 2000E: 0 of 16380 MiB used. RTX A2000: 0 of 6138 MiB used | Both cards visible |
+| 2026-12-29 | Server | Host name `Unraid`, Unraid 7.1.4, git 2.49.0. Docker Compose 2.40.3. NVIDIA driver 580.82.09, CUDA 13.0. RTX 2000E: 0 of 16380 MiB used. RTX A2000: 0 of 6138 MiB used | Both cards visible |
 | | LLM memory | | 12 GB maximum with context |
 | | LLM speed | | Record only |
 | | `/ask` time | | 15 s |

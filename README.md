@@ -26,18 +26,34 @@ nvidia-smi
 
 Why: both must work before the rest can work. `nvidia-smi` must show the RTX 2000E. Look at its memory use. If a different container uses it, there is less space for the model.
 
-**2. Unpack the kit** 🟡 creates a folder
-
-Put `osrs-assistant.zip` in a share that you can reach from Windows. Change `YOUR_SHARE` below.
+**2. Make a read-only key for GitHub** 🟡
 
 ```bash
-mkdir -p /mnt/user/appdata/OSRS_Assistant
+mkdir -p /mnt/user/appdata/OSRS_Assistant/keys
 cd /mnt/user/appdata/OSRS_Assistant
-unzip /mnt/user/YOUR_SHARE/osrs-assistant.zip
-cd osrs-assistant
+chmod 700 keys
+ssh-keygen -t ed25519 -N "" -C "unraid-osrs-assistant" -f keys/github_readonly
+cat keys/github_readonly.pub
 ```
 
-**3. Make the settings file** 🟡
+Copy the line that starts with `ssh-ed25519`. On GitHub, open the repository, then Settings > Deploy keys > Add deploy key. Paste the line. Do **not** select "Allow write access".
+
+Why: the repository is private, thus the server needs a key. This key can only read, and only this repository. Never share the file without `.pub`.
+
+**3. Get the code** 🟡
+
+The first line saves the official identity of GitHub ([source](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints)). The server then refuses a false GitHub.
+
+```bash
+echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > keys/known_hosts
+```
+
+```bash
+GIT_SSH_COMMAND="ssh -i $PWD/keys/github_readonly -o IdentitiesOnly=yes -o UserKnownHostsFile=$PWD/keys/known_hosts" git clone git@github.com:SilentChissi725/osrs-assistant.git app
+cd app
+```
+
+**4. Make the settings file** 🟡
 
 ```bash
 cp -n .env.example .env
@@ -54,7 +70,7 @@ For the IDs: in Discord, turn on Settings > Advanced > Developer Mode. Right-cli
 
 > The token gives full control of the bot. Type it only in this file, not in a command, because the terminal keeps a history. If it leaks, reset it in the Discord developer portal.
 
-**4. Check the settings** 🟢
+**5. Check the settings** 🟢
 
 ```bash
 docker compose --profile test config --quiet && echo OK
@@ -144,6 +160,30 @@ rm -r /mnt/user/appdata/OSRS_Assistant/VoiceTest
 
 Look at the list first. `rm -r` deletes the complete folder with no recycle bin. Copy the line exactly. A space in the wrong place can delete a different folder. Delete the copy in your share too.
 
+## Automatic updates
+
+`deploy/update.sh` gets new versions from the `main` branch. Only a merge into `main` starts an update. If an update fails, the old version comes back and Unraid shows a notification. `.env`, models and data stay the same.
+
+Look for an update without a change: 🟢
+
+```bash
+bash /mnt/user/appdata/OSRS_Assistant/app/deploy/update.sh --check
+```
+
+For the timer, make a new script in the **User Scripts** plugin with this content, and set it to run each hour:
+
+```bash
+#!/bin/bash
+bash /mnt/user/appdata/OSRS_Assistant/app/deploy/update.sh
+```
+
+| Setting in `.env` | Effect |
+|---|---|
+| `AUTO_RESTART=no` | Update the files only. Use this during the tests |
+| `AUTO_RESTART=yes` | Also build and restart the containers |
+
+The log is `/mnt/user/appdata/OSRS_Assistant/updater/update.log`. Do not edit project files on the server. If you do, the updates stop so that your change is not lost.
+
 ## Send back
 
 - `result-qwen.txt` and `result-gemma.txt`
@@ -173,4 +213,5 @@ docker compose --profile test down
 
 ```bash
 cd bot && npm ci && npm test
+bash tests/test_update.sh   # from the main folder
 ```
