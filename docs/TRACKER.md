@@ -1,0 +1,133 @@
+# Tracker
+
+Read this file at the start of each work session. Update it at the end of each work session. `PLAN.md` holds the design. This file holds the state.
+
+## Now
+
+- **Milestone:** M0
+- **State:** test kit is built. It passed its automatic tests, but it did not run on the real server or with real Discord voice yet
+- **Next step:** owner follows `README.md`, one step at a time. Part 1 step 1 (check tools) passed. Now at Part 1 step 2 (unpack the kit)
+
+## Session rules
+
+1. Read "Now", "Open questions" and "Issue log" first.
+2. Before you fix a problem, search the issue log for the same symptom.
+3. If the symptom is there, add 1 to "Seen". Do not make a new line.
+4. **Seen 2 times:** find the root cause. Add a test that fails without the fix.
+5. **Seen 3 times:** stop. Do not patch again. Change the design and record a decision.
+6. Write what you tried, also if it failed.
+7. Mark a task done only when its test passes.
+8. If the work does not agree with `PLAN.md`, change the plan first.
+9. For each test or command that the owner must run, give: the exact command, how to do it, why, and the risk (🟢 reads only, 🟡 can be undone, 🔴 permanent).
+10. Give the owner **one step at a time**. Wait for the output, compare it with the expected result, then give the next step.
+
+## Open questions
+
+| # | Question | Needed for | Answer |
+|---|---|---|---|
+| Q1 | What is the GitHub owner and repository name? Public or private? | M0 | `SilentChissi725/osrs-assistant`, private (`Chissi123` is the display name). Claude has access |
+| Q2 | Can the owner create the Discord bot and keep its token in `.env`? | M0 | Yes, the bot exists |
+| Q3 | Which contact data goes in the wiki User-Agent (Discord name or email)? | M2 | |
+| Q4 | Where is the data on Unraid? | M0 | `/mnt/user/appdata/OSRS_Assistant`. Cache preferred, overflow to the array. "Exclusive access" is not possible with overflow, see risk R7 |
+| Q5 | Does the owner accept the backup wake method in risk R4, if it is necessary? | M4 | |
+| Q6 | Does the existing bot already run a different program? | M0 | No. It was made for this project and is not used |
+
+## Tasks
+
+### M0 Base and risk test
+- [x] Create the project layout
+- [x] Push to the private GitHub repository (branch `m0-test-kit`, owner merges it)
+- [x] Docker Compose with the RTX 2000E selected by its GPU ID (configuration checked only)
+- [x] LLM check script
+- [x] Voice test bot
+- [ ] Run llama.cpp with each test model. Record memory and speed
+- [ ] Voice receive test: 2 speakers, 10 minutes, 1 reconnect
+- [ ] Decide: continue with voice, or change the plan
+
+### M1 Account data and price log
+- [ ] API and database
+- [ ] Gateway, certificate and playit.gg HTTPS tunnel
+- [ ] Pairing and tokens
+- [ ] Windows uploader
+- [ ] `/register`, `/account`, `/status`
+- [ ] Hiscores: boss kills and raid clears
+- [ ] Hourly price log, with fill of missed hours
+- [ ] Hour log back to 1 October 2026
+- [ ] Test with two players
+
+### M2 Wiki copy
+- [ ] First download with resume
+- [ ] Page processing and data tables
+- [ ] Weekly update and monthly check
+- [ ] Search
+- [ ] Tables: gear by slot, money making methods
+- [ ] Search test with 40 questions
+
+### M3 Text answers
+- [ ] Player card
+- [ ] Tools
+- [ ] Advice questions: `best_setup`, `money_makers`, `experience`
+- [ ] `/note`
+- [ ] `/ask` with hidden reply
+- [ ] Conversation memory
+- [ ] Model test. Owner selects the model
+
+### M4 Voice
+- [ ] Train the wake phrase detector
+- [ ] STT with OSRS word list
+- [ ] TTS
+- [ ] `/join`, `/leave`, `/privacy`
+- [ ] Voice test
+
+### M5 Images
+- [ ] Image list and filter
+- [ ] Sample of 100 for the owner
+- [ ] Descriptions at night
+- [ ] Show images in answers
+
+### M6 Finish
+- [ ] Backup and restore
+- [ ] Error alerts to the owner
+- [ ] Automatic uploader builds
+- [ ] Guide for the owner
+- [ ] Guide for friends
+
+### M7 Market
+- [ ] Full daily history of each item
+- [ ] Trends, lows and highs
+- [ ] Related items
+- [ ] Warnings: new item, changed item, supply, replacement, future update
+- [ ] `/price` history and `/watch`
+- [ ] Test the warnings on past updates
+
+## Issue log
+
+States: open, fixed, watching.
+
+| # | Symptom | Where | Seen | Root cause | Tried and failed | Fix and test | State |
+|---|---|---|---|---|---|---|---|
+| 1 | A speaker becomes silent for the bot | Voice, discord.js library | 0 (found in source code) | The library closes the audio stream after repeated decryption failures | | Subscribe again on the next speech. Counted as "stream restarts" in the voice test | watching |
+| 2 | Voice keys can show in logs | Voice, discord.js library | 0 (found in source code) | Debug messages contain session data | | Never print debug messages. Only count them | watching |
+| 3 | Containers cannot reach the LLM | llama.cpp | 0 (found in documents) | New versions use port 9931 as default | | Port 8080 is set in `docker-compose.yml` | fixed |
+
+## Decision log
+
+| Date | Decision | Reason |
+|---|---|---|
+| 2026-12-29 | D1 to D9 and B1 to B7 in `PLAN.md` | First plan |
+| 2026-12-29 | D10 to D15 and B8 to B10. No contact with the wiki team before the download | Owner's changes, plan 1.1 |
+| 2026-12-29 | playit.gg HTTPS tunnel with a domain name, not a fixed certificate | Owner has Premium |
+| 2026-12-29 | Keep data on `/mnt/user`. One writer for each database, no WAL mode, daily backup | Owner wants overflow to the array |
+| 2026-12-29 | Claude uses only the `osrs-assistant` repository for this project | The Claude app can see all repositories of the owner, for future projects |
+| 2026-12-29 | New code goes on a branch. The owner merges it into `main` | The owner can look at each change first |
+
+## Measurements
+
+| Date | What | Result | Target |
+|---|---|---|---|
+| 2026-12-29 | Server | Host name `Unraid`. Docker Compose 2.40.3. NVIDIA driver 580.82.09, CUDA 13.0. RTX 2000E: 0 of 16380 MiB used. RTX A2000: 0 of 6138 MiB used | Both cards visible |
+| | LLM memory | | 12 GB maximum with context |
+| | LLM speed | | Record only |
+| | `/ask` time | | 15 s |
+| | First spoken word | | 5 s |
+| | Wake phrase success | | 18 of 20 |
