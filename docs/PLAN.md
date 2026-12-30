@@ -48,8 +48,8 @@ The project is a success when:
 | D12 | Wiki images | Change useful images to text with a vision model. |
 | D13 | Market function | Later: price trends, items that move together, all-time lows, warnings for new and changed items. |
 | D14 | General questions | Answer "best setup for X" and "good money maker for me" with the player's levels, gear and boss kills. |
-| D16 | Installation | A container on the Unraid Docker page, with its update button. |
 | D15 | Discord bot | The owner has a bot. The owner keeps the token in a password manager and enters it in the Unraid container. |
+| D16 | Installation | A container on the Unraid Docker page, with its update button. |
 
 ## 3. Decisions by the builder
 
