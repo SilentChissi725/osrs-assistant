@@ -6,7 +6,7 @@ Read this file at the start of each work session. Update it at the end of each w
 
 - **Milestone:** M0 is closed. M1 is next
 - **State:** both models run on the RTX 2000E. The updater works on the server. Voice receive works with encryption: the owner says that the recording is clear. Reconnect is fixed, but not proven with Discord (issue 4)
-- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge the open branch and make the hourly timer in User Scripts. Then remove the test recordings. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
+- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge `unraid-container`, make the package public. Then add the template, remove the old containers, add the container on the Unraid Docker page, check `/status`. Then remove the old folders `app`, `keys`, `updater`, `VoiceTest` (the owner agrees; keep `Models`) and the deploy key on GitHub. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -25,9 +25,10 @@ Read this file at the start of each work session. Update it at the end of each w
 
 | # | Question | Needed for | Answer |
 |---|---|---|---|
-| Q1 | What is the GitHub owner and repository name? Public or private? | M0 | `SilentChissi725/osrs-assistant`, private (`Chissi123` is the display name). Claude has access |
+| Q1 | What is the GitHub owner and repository name? Public or private? | M0 | `SilentChissi725/osrs-assistant`, public (`Chissi123` is the display name). Claude has access |
 | Q2 | Can the owner create the Discord bot and keep its token in `.env`? | M0 | Yes, the bot exists |
-| Q3 | Which contact data goes in the wiki User-Agent (Discord name or email)? | M2 | |
+| Q3 | Which contact data goes in the wiki User-Agent (Discord name or email)? | M1 | The owner types it in the field "Contact for the OSRS Wiki" of the container |
+| Q7 | The repository was public on 2026-12-30. Did the owner want that? | M1 | Yes. Checked all versions of all files: no secrets, email addresses, IP addresses or Discord IDs |
 | Q4 | Where is the data on Unraid? | M0 | `/mnt/user/appdata/OSRS_Assistant`. Cache preferred, overflow to the array. "Exclusive access" is not possible with overflow, see risk R7 |
 | Q5 | Does the owner accept the backup wake method in risk R4, if it is necessary? | M4 | |
 | Q6 | Does the existing bot already run a different program? | M0 | No. It was made for this project and is not used |
@@ -39,7 +40,10 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Push to the private GitHub repository (merged into `main`)
 - [x] Automatic update script `deploy/update.sh`. 16 tests pass in `tests/test_update.sh`, with a fake docker
 - [x] Update script works on the real server (`e6fe44b` to `99effb0`)
-- [ ] Hourly timer for the update script
+- [x] Hourly timer for the update script: cancelled. Unraid makes the updates (D16)
+- [x] One Unraid container with the bot and the model. Tested here with the template code and update code of Unraid 7.1.4, and with a stand-in for llama.cpp
+- [ ] Container works on the real server, and the update button works
+- [ ] Remove the old installation
 - [x] Docker Compose with the RTX 2000E selected by its GPU ID (configuration checked only)
 - [x] LLM check script
 - [x] Voice test bot
@@ -111,7 +115,7 @@ States: open, fixed, watching.
 |---|---|---|---|---|---|---|---|
 | 1 | A speaker becomes silent for the bot | Voice, discord.js library | 0 (found in source code) | The library closes the audio stream after repeated decryption failures | | Subscribe again on the next speech. Counted as "stream restarts" in the voice test | watching |
 | 2 | Voice keys can show in logs | Voice, discord.js library | 0 (found in source code) | Debug messages contain session data | | Never print debug messages. Only count them | watching |
-| 3 | Containers cannot reach the LLM | llama.cpp | 0 (found in documents) | New versions use port 9931 as default | | Port 8080 is set in `docker-compose.yml` | fixed |
+| 3 | Containers cannot reach the LLM | llama.cpp | 0 (found in documents) | New versions use port 9931 as default | | Port 8080 is set in `bot/src/services.ts` | fixed |
 | 4 | "The operation was aborted" after `/osrs-voicetest reconnect` | Voice test bot | 1 | Our error. `disconnect()` in the discord.js library erases the channel ID, thus `rejoin()` asked for no channel | | Give the channel ID to `rejoin()`. Test in `bot/src/reconnect.test.ts` fails without the fix. The real bot must use the same function | watching. Not proven with Discord. Check in M4 |
 
 ## Session notes
@@ -132,6 +136,10 @@ States: open, fixed, watching.
 | 2026-12-29 | New code goes on a branch. The owner merges it into `main` | The owner can look at each change first |
 | 2026-12-29 | The server updates itself from `main`. It pulls with a read-only key for this repository only. It never updates from other branches | Owner's request. A merge by the owner is the approval |
 | 2026-12-29 | Continue with voice. Move the checks for 2 speakers, 10 minutes and reconnect from M0 to M4 | Owner does not want to repeat the voice test. The largest risk (receive with encryption) is answered. Remaining risk is accepted |
+| 2026-12-30 | One Unraid container for the full project, with an update button. It replaces `update.sh` and Docker Compose | Owner's request. The owner accepts slower updates |
+| 2026-12-30 | The llama.cpp version is fixed in `Dockerfile`. Use the version that worked on the server | A normal update downloads only our small part, and a new llama.cpp cannot break the bot without a decision |
+| 2026-12-30 | The model listens on `127.0.0.1` in the container and gets no Discord settings | Nothing outside the container can reach it |
+| 2026-12-30 | Publish images in the Docker format, not as a single OCI manifest | Unraid 7.1.4 does not ask for single OCI manifests and then shows "not available" |
 
 ## Measurements
 

@@ -1,0 +1,35 @@
+#!/bin/bash
+# Starts the finished image and checks it. It needs no GPU and downloads no model.
+set -uo pipefail
+IMAGE="${1:?give the image name}"
+NAME="osrs-image-test"
+docker image inspect "$IMAGE" >/dev/null || exit 1
+trap 'docker rm -f "$NAME" >/dev/null 2>&1' EXIT
+failed=0
+check() { if eval "$2"; then echo "ok   - $1"; else failed=1; echo "FAIL - $1"; fi; }
+wait_for() { for _ in $(seq 60); do docker logs "$NAME" 2>&1 | grep -q -- "$1" && return 0; sleep 1; done; return 1; }
+ids=(-e DISCORD_TOKEN=not-a-real-token -e DISCORD_GUILD_ID=1234567890123456789)
+
+out="$(docker run --rm "$IMAGE" 2>&1)"; code=$?
+check "no settings: stops and names both settings" '[ $code = 1 ] && [[ $out == *"DISCORD_TOKEN is empty"* && $out == *"DISCORD_GUILD_ID must be"* ]]'
+
+# A model name that does not exist: the model server must start, fail and start again.
+docker run -d --name "$NAME" "${ids[@]}" -e LLAMA_ARG_HF_REPO=osrs-test/does-not-exist "$IMAGE" >/dev/null
+wait_for "\[bot\] Discord login failed"; check "the bot starts and explains a wrong token" '[ $? = 0 ]'
+wait_for "\[model\] "; check "the model server starts" '[ $? = 0 ]'
+users="$(docker exec "$NAME" sh -c 'for p in /proc/[0-9]*; do tr "\0" " " <$p/cmdline 2>/dev/null | grep -qE "^(/app/llama-server|/usr/local/bin/node /opt/osrs/dist/main)" && sed -n "s/^Uid:\t\([0-9]*\).*/\1/p" $p/status; done; stat -c %u:%g /data/Models')"
+check "the model folder belongs to 99:100 and no program runs as root" '[[ $users == *"99:100"* ]] && ! grep -qx 0 <<<"$users"'
+start=$SECONDS; docker stop -t 20 "$NAME" >/dev/null; took=$((SECONDS - start))
+check "stops cleanly (${took} s)" '[ $took -lt 12 ] && [ "$(docker inspect -f "{{.State.ExitCode}}" "$NAME")" = 0 ]'
+logs="$(docker logs "$NAME" 2>&1)"
+check "the log does not show the token" '[ -n "$logs" ] && [[ $logs != *not-a-real-token* ]]'
+
+run() { docker run --rm --entrypoint "$1" "$IMAGE" "${@:2}" 2>&1; }
+out="$(run node -e "import('/opt/osrs/node_modules/@snazzah/davey/index.js').then((d) => console.log('voice', (d.default ?? d).DAVE_PROTOCOL_VERSION))")"
+check "the voice encryption module loads" '[[ $out == voice\ [0-9]* ]]'
+run node /opt/osrs/dist/healthcheck.js >/dev/null; code=$?
+check "the health check fails if the bot does not run" '[ $code = 1 ]'
+out="$(run sh -c 'ls /opt/osrs/dist; echo "version=$APP_VERSION"')"
+check "has a version and no test files" '[[ $out == *main.js* && $out != *.test.js* && $out =~ version=[0-9a-z]+ && $out != *"version=dev"* ]]'
+[ "$failed" = 0 ] || { echo "--- log"; echo "$logs" | tail -n 40; }
+[ "$failed" = 0 ]
