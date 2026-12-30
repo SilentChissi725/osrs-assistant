@@ -1,5 +1,6 @@
-# The model server. A fixed version, so that an update of the bot does not download it again.
-ARG LLAMA_IMAGE=ghcr.io/ggml-org/llama.cpp:server-cuda
+# The model server (llama.cpp, server-cuda). A fixed version, so that an update of the bot does not download it again.
+# This version worked on the RTX 2000E on 2026-12-29. To change it, test the new version on the server first.
+ARG LLAMA_IMAGE=ghcr.io/ggml-org/llama.cpp@sha256:c86fa61ea944d5a68a27d83233419965f3db31ffb688e202bbbfd5b8958a4b98
 
 FROM node:22-slim AS build
 WORKDIR /build

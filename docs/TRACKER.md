@@ -6,7 +6,7 @@ Read this file at the start of each work session. Update it at the end of each w
 
 - **Milestone:** M0 is closed. M1 is next
 - **State:** both models run on the RTX 2000E. The updater works on the server. Voice receive works with encryption: the owner says that the recording is clear. Reconnect is fixed, but not proven with Discord (issue 4)
-- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: get the digest of the llama.cpp image on the server and put it in `Dockerfile`. Then merge `unraid-container`, make the package public, remove the old containers, add the container on the Unraid Docker page, check `/status`. Then remove the old folders `app`, `keys`, `updater`, `VoiceTest`. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
+- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge `unraid-container`, make the package public. Then add the template, remove the old containers, add the container on the Unraid Docker page, check `/status`. Then remove the old folders `app`, `keys`, `updater`, `VoiceTest` (the owner agrees; keep `Models`) and the deploy key on GitHub. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
