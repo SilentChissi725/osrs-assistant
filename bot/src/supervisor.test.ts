@@ -65,11 +65,12 @@ test("stops a program that ignores the stop signal", async () => {
 test("the model gets its own settings but no Discord settings", () => {
   const env = {
     DISCORD_TOKEN: "x", DISCORD_GUILD_ID: "x", OWNER_ID: "x", WIKI_CONTACT: "x",
-    LLAMA_ARG_HOST: "0.0.0.0", LLAMA_ARG_HF_REPO: "model", LD_LIBRARY_PATH: "/app", NVIDIA_VISIBLE_DEVICES: "GPU",
+    LLAMA_ARG_HOST: "0.0.0.0", LLAMA_ARG_HF_REPO: "model", LD_LIBRARY_PATH: "/cuda", NVIDIA_VISIBLE_DEVICES: "GPU",
   };
   assert.deepEqual(modelEnvironment(env), {
-    LLAMA_ARG_HF_REPO: "model", LD_LIBRARY_PATH: "/app", NVIDIA_VISIBLE_DEVICES: "GPU",
+    LLAMA_ARG_HF_REPO: "model", LD_LIBRARY_PATH: "/app:/cuda", NVIDIA_VISIBLE_DEVICES: "GPU",
     HOME: "/tmp", LLAMA_CACHE: "/data/Models",
   });
+  assert.equal(modelService(env).cwd, "/app");
   assert.match(modelService(env).args.join(" "), /--host 127\.0\.0\.1/);
 });

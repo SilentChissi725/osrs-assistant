@@ -1,7 +1,7 @@
 import { Client, DiscordjsError, DiscordjsErrorCodes, Events, GatewayIntentBits, MessageFlags, type Guild } from "discord.js";
 import { readConfig } from "./config.js";
 import { beat, HEARTBEAT_MS } from "./heartbeat.js";
-import { llmState } from "./llm.js";
+import { llmState, type LlmState } from "./llm.js";
 import { statusText } from "./status.js";
 import { FATAL_EXIT } from "./supervisor.js";
 
@@ -18,6 +18,13 @@ const startedAt = new Date();
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates] });
 
+let lastLlmState: LlmState | undefined;
+async function logLlmChange(): Promise<void> {
+  const state = await llmState(config.llmUrl);
+  if (state !== lastLlmState) console.log(`Language model: ${state}`);
+  lastLlmState = state;
+}
+
 async function registerCommands(guild: Guild): Promise<void> {
   await guild.commands.create({ name: "status", description: "Show if the OSRS Assistant works" });
   const existing = await guild.commands.fetch();
@@ -31,7 +38,6 @@ client.once(Events.ClientReady, async (ready) => {
     const guild = await ready.guilds.fetch(config.guildId);
     await registerCommands(guild);
     console.log(`Ready as ${ready.user.tag} in ${guild.name}. Version ${config.version}.`);
-    console.log(`Language model: ${await llmState(config.llmUrl)}`);
   } catch (error) {
     console.error(`Could not set up the commands: ${(error as Error).message}`);
     console.error("Check DISCORD_GUILD_ID, and that the bot is a member of that server.");
@@ -39,7 +45,11 @@ client.once(Events.ClientReady, async (ready) => {
     process.exit(1);
   }
   beat();
-  setInterval(() => client.isReady() && beat(), HEARTBEAT_MS);
+  await logLlmChange();
+  setInterval(() => {
+    if (client.isReady()) beat();
+    void logLlmChange();
+  }, HEARTBEAT_MS);
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {

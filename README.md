@@ -53,8 +53,17 @@ Select the container icon on the Docker page, then **Logs**. Lines start with `[
 | `[bot] Discord login failed` | Check the bot token |
 | `[bot] Could not set up the commands` | Check the server ID, and that the bot is in that server |
 | `[model] stopped` again and again | Read the `[model]` lines before it. If the GPU memory is full, stop other programs on the GPU or set **Context size** to `8192` |
+| `unknown device: GPU-...` at the start | Run `nvidia-smi -L`. If the ID is different, correct **GPU ID**. If it is the same, the driver could not start the card. Turn on persistence mode (see below) and start the container again |
 | `unknown runtime: nvidia` | Install the Nvidia Driver plugin, then restart Docker |
 | `not available` in the version column | Select **Check for Updates** again. If it stays, check that the package on GitHub is public |
+
+**Persistence mode** keeps the NVIDIA driver ready when no program uses the card. Without it, the start of the card can fail (`RmInitAdapter failed` in `dmesg`). It is off again after a restart of the server:
+
+```bash
+nvidia-smi -i GPU-your-id -pm 1
+```
+
+Do not start a virtual machine that uses the same GPU while the container runs. The server can freeze.
 
 If one program stops, the container starts that program again. The other program continues.
 

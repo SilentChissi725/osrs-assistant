@@ -4,12 +4,9 @@ import { mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LOCAL_LLM_URL, readConfig } from "./config.js";
-import { botService, modelService } from "./services.js";
+import { botService, GID, modelService, UID } from "./services.js";
 import { Supervisor } from "./supervisor.js";
 
-// "nobody" and "users": the normal owner of files on Unraid. The programs do not run as root.
-const UID = 99;
-const GID = 100;
 const MODELS = "/data/Models";
 
 const result = readConfig(process.env);
