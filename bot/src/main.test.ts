@@ -43,7 +43,7 @@ test("reads the state of the language model", async () => {
 
 test("the status tells the user what to do if the model is offline", () => {
   const text = statusText("offline", "abc1234", new Date(5_000));
-  assert.match(text, /OSRS-LLM/);
+  assert.match(text, /container log/);
   assert.match(text, /abc1234/);
   assert.match(text, /<t:5:R>/);
 });

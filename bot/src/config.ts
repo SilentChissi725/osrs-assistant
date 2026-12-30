@@ -5,6 +5,9 @@ export interface Config {
   version: string;
 }
 
+/** The model server in this container. */
+export const LOCAL_LLM_URL = "http://127.0.0.1:8080";
+
 const DISCORD_ID = /^\d{17,20}$/;
 
 /** Reads the settings of the container. Messages never contain the value of a setting. */
@@ -19,7 +22,7 @@ export function readConfig(env: NodeJS.ProcessEnv): { config: Config } | { probl
   const guildId = value("DISCORD_GUILD_ID");
   if (!DISCORD_ID.test(guildId)) problems.push("DISCORD_GUILD_ID must be the server ID: 17 to 20 digits.");
 
-  const llmUrl = value("LLM_URL") || "http://host.docker.internal:9931";
+  const llmUrl = value("LLM_URL") || LOCAL_LLM_URL;
   if (!/^https?:$/.test(URL.canParse(llmUrl) ? new URL(llmUrl).protocol : "")) {
     problems.push("LLM_URL must start with http:// or https://");
   }

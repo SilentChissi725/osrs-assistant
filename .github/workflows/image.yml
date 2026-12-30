@@ -13,7 +13,7 @@ concurrency:
 jobs:
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
@@ -21,13 +21,17 @@ jobs:
       IMAGE: ghcr.io/silentchissi725/osrs-assistant
     steps:
       - uses: actions/checkout@v7
+      - name: Make space for the large model server image
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1
       - uses: docker/setup-buildx-action@v4
 
       - name: Build and run the tests
         run: |
           VERSION="$(git rev-parse --short=7 HEAD)"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          docker buildx build --load --build-arg "APP_VERSION=$VERSION" -t test-image ./bot
+          docker buildx build --load --build-arg "APP_VERSION=$VERSION" -t test-image .
 
       - name: Try the image
         run: bash tests/test_image.sh test-image
@@ -40,7 +44,7 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           # Unraid 7.1 cannot see updates of a single OCI manifest, so publish in the Docker format.
           docker buildx build --provenance=false --sbom=false --build-arg "APP_VERSION=$VERSION" \
-            --output "type=image,\"name=$IMAGE:latest,$IMAGE:$VERSION\",push=true,oci-mediatypes=false" ./bot
+            --output "type=image,\"name=$IMAGE:latest,$IMAGE:$VERSION\",push=true,oci-mediatypes=false" .
 
       - name: Check that Unraid can see the update
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

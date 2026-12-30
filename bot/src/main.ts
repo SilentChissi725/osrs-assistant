@@ -1,17 +1,17 @@
-import { Client, Events, GatewayIntentBits, MessageFlags, type Guild } from "discord.js";
+import { Client, DiscordjsError, DiscordjsErrorCodes, Events, GatewayIntentBits, MessageFlags, type Guild } from "discord.js";
 import { readConfig } from "./config.js";
 import { beat, HEARTBEAT_MS } from "./heartbeat.js";
 import { llmState } from "./llm.js";
 import { statusText } from "./status.js";
+import { FATAL_EXIT } from "./supervisor.js";
 
 /** Commands of earlier versions of this bot that must not show in Discord any more. */
 const OLD_COMMANDS = ["osrs-voicetest"];
 
 const result = readConfig(process.env);
 if ("problems" in result) {
-  console.error("The container cannot start. Correct these settings:");
-  for (const problem of result.problems) console.error(`- ${problem}`);
-  process.exit(1);
+  for (const problem of result.problems) console.error(problem);
+  process.exit(FATAL_EXIT);
 }
 const { config } = result;
 const startedAt = new Date();
@@ -59,5 +59,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 
 client.login(config.token).catch((error: Error) => {
   console.error(`Discord login failed: ${error.message}`);
-  process.exit(1);
+  // A wrong token stays wrong. Other problems, such as no internet, can go away.
+  const wrongToken = error instanceof DiscordjsError && error.code === DiscordjsErrorCodes.TokenInvalid;
+  process.exit(wrongToken ? FATAL_EXIT : 1);
 });

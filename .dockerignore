@@ -1,0 +1,5 @@
+*
+!bot/package.json
+!bot/package-lock.json
+!bot/tsconfig.json
+!bot/src
