@@ -1,5 +1,11 @@
 import type { Service } from "./supervisor.js";
 
+// "nobody" and "users": the normal owner of files on Unraid. The programs do not run as root.
+export const UID = 99;
+export const GID = 100;
+
+const MODEL_DIRECTORY = "/app";
+
 const PRIVATE_PREFIXES = ["DISCORD_", "OWNER_", "WIKI_"];
 
 /** The model server gets no Discord settings, because it does not need them. */
@@ -11,6 +17,8 @@ export function modelEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   // The base image sets these. The command below gives the correct values.
   delete result.LLAMA_ARG_HOST;
   delete result.LLAMA_ARG_PORT;
+  // The model server has its libraries next to it, and the official image finds them only from that folder.
+  result.LD_LIBRARY_PATH = [MODEL_DIRECTORY, env.LD_LIBRARY_PATH].filter(Boolean).join(":");
   result.HOME = "/tmp";
   result.LLAMA_CACHE = "/data/Models";
   return result;
@@ -19,7 +27,8 @@ export function modelEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 export function modelService(env: NodeJS.ProcessEnv): Service {
   return {
     name: "model",
-    command: "/app/llama-server",
+    command: `${MODEL_DIRECTORY}/llama-server`,
+    cwd: MODEL_DIRECTORY,
     // 127.0.0.1: only programs in this container can reach the model.
     // --fit off: stop with a clear error if the model does not fit on the GPU.
     args: (

@@ -6,7 +6,7 @@ Read this file at the start of each work session. Update it at the end of each w
 
 - **Milestone:** M0 is closed. M1 is next
 - **State:** both models run on the RTX 2000E. The updater works on the server. Voice receive works with encryption: the owner says that the recording is clear. Reconnect is fixed, but not proven with Discord (issue 4)
-- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge `unraid-container`, make the package public. Then add the template, remove the old containers, add the container on the Unraid Docker page, check `/status`. Then remove the old folders `app`, `keys`, `updater`, `VoiceTest` (the owner agrees; keep `Models`) and the deploy key on GitHub. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
+- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. The container is on the Unraid Docker page and the bot is online. Now: merge `fix-model-start`, build it again (on the server or by GitHub), check `/status`. Make persistence mode permanent. Make the package public when GitHub has published it. Then remove the old folders `app`, `keys`, `updater`, `VoiceTest` (the owner agrees; keep `Models`) and the deploy key on GitHub. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -31,6 +31,7 @@ Read this file at the start of each work session. Update it at the end of each w
 | Q7 | The repository was public on 2026-12-30. Did the owner want that? | M1 | Yes. Checked all versions of all files: no secrets, email addresses, IP addresses or Discord IDs |
 | Q4 | Where is the data on Unraid? | M0 | `/mnt/user/appdata/OSRS_Assistant`. Cache preferred, overflow to the array. "Exclusive access" is not possible with overflow, see risk R7 |
 | Q5 | Does the owner accept the backup wake method in risk R4, if it is necessary? | M4 | |
+| Q8 | The virtual machine "Windows 11" is set to use the RTX 2000E. Does the owner still need that? The bot and the machine cannot use the card at the same time | M0 | |
 | Q6 | Does the existing bot already run a different program? | M0 | No. It was made for this project and is not used |
 
 ## Tasks
@@ -117,9 +118,13 @@ States: open, fixed, watching.
 | 2 | Voice keys can show in logs | Voice, discord.js library | 0 (found in source code) | Debug messages contain session data | | Never print debug messages. Only count them | watching |
 | 3 | Containers cannot reach the LLM | llama.cpp | 0 (found in documents) | New versions use port 9931 as default | | Port 8080 is set in `bot/src/services.ts` | fixed |
 | 4 | "The operation was aborted" after `/osrs-voicetest reconnect` | Voice test bot | 1 | Our error. `disconnect()` in the discord.js library erases the channel ID, thus `rejoin()` asked for no channel | | Give the channel ID to `rejoin()`. Test in `bot/src/reconnect.test.ts` fails without the fix. The real bot must use the same function | watching. Not proven with Discord. Check in M4 |
+| 5 | `unknown device: GPU-...`, container does not start. `RmInitAdapter failed (0x22:0x51:884)` in `dmesg` | NVIDIA driver on the server | 1 | The driver stops the RTX 2000E when no program uses it. The next start of the card sometimes fails. Other Unraid users report the same code | | `nvidia-smi -i ID -pm 1` (persistence mode). Then the container started. Not permanent yet: make a User Script for the array start | watching |
+| 6 | `error while loading shared libraries: libllama-server-impl.so` | Our container | 1 | Our error. The official image finds its libraries only from the folder `/app`, and we started it from a different folder. The image test accepted an error line as "started" | | Start the model in `/app`. The image test now runs the model server with `--version` and refuses library errors. It fails without the fix | watching, until `/status` is green |
 
 ## Session notes
 
+- 2026-12-30: GitHub Actions had long delays. The owner built the image on the server from `main` with `docker build`. Unraid uses a local image if it has the correct name. After GitHub publishes, select "force update" one time.
+- A test must look for proof of success, not only for some output.
 - 2026-12-29: both models failed the ironman question. The prompt gave only the name of the account type. Rule for the player card: give the effect of a fact, not only its name. The check in `llm_bench.py` was also too weak (it accepted the word "cannot"). It is now strict.
 - 2026-12-29: Gemma is the temporary model. It added fewer false facts. Six questions are not sufficient for a decision.
 - 2026-12-29: the first search for secrets before a push gave an error but showed "none". Second check was correct: no secrets. Rule: a check must stop on an error and must first find a fake value.

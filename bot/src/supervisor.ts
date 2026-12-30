@@ -9,6 +9,7 @@ export interface Service {
   command: string;
   args: string[];
   env: NodeJS.ProcessEnv;
+  cwd?: string;
   uid?: number;
   gid?: number;
 }
@@ -38,6 +39,7 @@ export class Supervisor {
     const startedAt = Date.now();
     const child = spawn(service.command, service.args, {
       env: service.env,
+      cwd: service.cwd,
       uid: service.uid,
       gid: service.gid,
       stdio: ["ignore", "pipe", "pipe"],
