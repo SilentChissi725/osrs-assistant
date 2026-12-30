@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>OSRS-LLM</Name>
+  <Repository>ghcr.io/ggml-org/llama.cpp:server-cuda</Repository>
+  <Registry>https://github.com/ggml-org/llama.cpp/pkgs/container/llama.cpp</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SilentChissi725/osrs-assistant</Support>
+  <Project>https://github.com/ggml-org/llama.cpp</Project>
+  <Overview>Language model for OSRS-Assistant (llama.cpp). Its port is open only to other containers on this server, not to your network.</Overview>
+  <Category>AI: Tools:</Category>
+  <Icon>https://raw.githubusercontent.com/SilentChissi725/osrs-assistant/main/deploy/unraid/icon-llm.png</Icon>
+  <ExtraParams>--runtime=nvidia --restart=unless-stopped -p 172.17.0.1:9931:8080</ExtraParams>
+  <PostArgs>--alias osrs --host 0.0.0.0 --port 8080 -np 1 -ngl all --fit off --reasoning off --no-mmproj</PostArgs>
+  <Config Name="GPU ID" Target="NVIDIA_VISIBLE_DEVICES" Default="" Mode="" Description="ID of the RTX 2000E. Get it with: nvidia-smi -L" Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Model" Target="LLAMA_ARG_HF_REPO" Default="unsloth/gemma-4-12B-it-qat-GGUF:UD-Q4_K_XL" Mode="" Description="Hugging Face name of the model. Other tested model: unsloth/Qwen3.5-9B-GGUF:Q6_K" Type="Variable" Display="always" Required="true" Mask="false">unsloth/gemma-4-12B-it-qat-GGUF:UD-Q4_K_XL</Config>
+  <Config Name="Model files" Target="/models" Default="/mnt/user/appdata/OSRS_Assistant/Models" Mode="rw" Description="Downloaded models. Already contains the two tested models." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/OSRS_Assistant/Models</Config>
+  <Config Name="Context size" Target="LLAMA_ARG_CTX_SIZE" Default="16384" Mode="" Description="Use 8192 if the GPU memory is full." Type="Variable" Display="advanced" Required="true" Mask="false">16384</Config>
+  <Config Name="Model folder in the container" Target="LLAMA_CACHE" Default="/models" Mode="" Description="Do not change." Type="Variable" Display="advanced-hide" Required="true" Mask="false">/models</Config>
+  <Config Name="GPU functions" Target="NVIDIA_DRIVER_CAPABILITIES" Default="compute,utility" Mode="" Description="Do not change." Type="Variable" Display="advanced-hide" Required="true" Mask="false">compute,utility</Config>
+</Container>

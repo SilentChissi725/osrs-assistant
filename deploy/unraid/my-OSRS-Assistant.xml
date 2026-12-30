@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>OSRS-Assistant</Name>
+  <Repository>ghcr.io/silentchissi725/osrs-assistant:latest</Repository>
+  <Registry>https://github.com/SilentChissi725/osrs-assistant/pkgs/container/osrs-assistant</Registry>
+  <Network>bridge</Network>
+  <Shell>bash</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/SilentChissi725/osrs-assistant</Support>
+  <Project>https://github.com/SilentChissi725/osrs-assistant</Project>
+  <Overview>Discord assistant for Old School RuneScape. It needs the OSRS-LLM container for answers.</Overview>
+  <Category>GameServers: Tools:</Category>
+  <Icon>https://raw.githubusercontent.com/SilentChissi725/osrs-assistant/main/deploy/unraid/icon.png</Icon>
+  <ExtraParams>--restart=unless-stopped --add-host=host.docker.internal:host-gateway</ExtraParams>
+  <PostArgs/>
+  <Config Name="Discord bot token" Target="DISCORD_TOKEN" Default="" Mode="" Description="From discord.com/developers/applications, page Bot. Never share it." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Discord server ID" Target="DISCORD_GUILD_ID" Default="" Mode="" Description="Turn on Developer Mode in Discord, right-click the server, Copy Server ID." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Your Discord user ID" Target="OWNER_ID" Default="" Mode="" Description="Right-click your name, Copy User ID. For commands that only the owner can use." Type="Variable" Display="always" Required="true" Mask="false"/>
+  <Config Name="Contact for the OSRS Wiki" Target="WIKI_CONTACT" Default="" Mode="" Description="Your Discord name or an email address. The wiki asks each tool to send it. Needed when the price log and the wiki copy are added." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/OSRS_Assistant/Data" Mode="rw" Description="Prices, wiki copy and player data." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/OSRS_Assistant/Data</Config>
+  <Config Name="Language model address" Target="LLM_URL" Default="http://host.docker.internal:9931" Mode="" Description="Address of the OSRS-LLM container. Do not change it if you use the supplied template." Type="Variable" Display="advanced" Required="true" Mask="false">http://host.docker.internal:9931</Config>
+</Container>

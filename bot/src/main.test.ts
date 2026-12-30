@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, utimesSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { readConfig } from "./config.js";
+import { beat, isAlive } from "./heartbeat.js";
+import { llmState } from "./llm.js";
+import { statusText } from "./status.js";
+
+const good = { DISCORD_TOKEN: "secret-value", DISCORD_GUILD_ID: "1234567890123456789" };
+
+test("accepts good settings and removes spaces around them", () => {
+  const result = readConfig({ ...good, DISCORD_TOKEN: " secret-value ", LLM_URL: "http://x:1/", APP_VERSION: "" });
+  assert.deepEqual(result, {
+    config: { token: "secret-value", guildId: good.DISCORD_GUILD_ID, llmUrl: "http://x:1", version: "dev" },
+  });
+});
+
+test("reports all bad settings at the same time, without their values", () => {
+  const result = readConfig({ DISCORD_TOKEN: "secret value", DISCORD_GUILD_ID: "abc", LLM_URL: "nonsense" });
+  assert.ok("problems" in result);
+  assert.equal(result.problems.length, 3);
+  assert.doesNotMatch(result.problems.join(), /secret value|abc|nonsense/);
+});
+
+test("reads the state of the language model", async () => {
+  let code = 200;
+  const server = createServer((_, response) => response.writeHead(code).end("{}")).listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  assert.equal(await llmState(url), "ready");
+  code = 503;
+  assert.equal(await llmState(url), "loading");
+  code = 404;
+  assert.equal(await llmState(url), "offline");
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+  assert.equal(await llmState(url), "offline");
+});
+
+test("the status tells the user what to do if the model is offline", () => {
+  const text = statusText("offline", "abc1234", new Date(5_000));
+  assert.match(text, /OSRS-LLM/);
+  assert.match(text, /abc1234/);
+  assert.match(text, /<t:5:R>/);
+});
+
+test("the health check fails when the bot was silent for 2 minutes", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "beat-")), "alive");
+  assert.equal(isAlive(file), false);
+  beat(file);
+  assert.equal(isAlive(file), true);
+  utimesSync(file, new Date(), new Date(Date.now() - 121_000));
+  assert.equal(isAlive(file), false);
+});

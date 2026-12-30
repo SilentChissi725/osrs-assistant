@@ -6,7 +6,7 @@ Read this file at the start of each work session. Update it at the end of each w
 
 - **Milestone:** M0 is closed. M1 is next
 - **State:** both models run on the RTX 2000E. The updater works on the server. Voice receive works with encryption: the owner says that the recording is clear. Reconnect is fixed, but not proven with Discord (issue 4)
-- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge the open branch and make the hourly timer in User Scripts. Then remove the test recordings. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
+- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge `unraid-container`, add the two containers on the Unraid Docker page, check `/status`. Then remove the old installation (`docker-compose.yml`, `update.sh`, folders `app`, `keys`, `updater`, `VoiceTest`). Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -27,7 +27,8 @@ Read this file at the start of each work session. Update it at the end of each w
 |---|---|---|---|
 | Q1 | What is the GitHub owner and repository name? Public or private? | M0 | `SilentChissi725/osrs-assistant`, private (`Chissi123` is the display name). Claude has access |
 | Q2 | Can the owner create the Discord bot and keep its token in `.env`? | M0 | Yes, the bot exists |
-| Q3 | Which contact data goes in the wiki User-Agent (Discord name or email)? | M2 | |
+| Q3 | Which contact data goes in the wiki User-Agent (Discord name or email)? | M1 | The owner types it in the field "Contact for the OSRS Wiki" of the container |
+| Q7 | The repository was public on 2026-12-30. Did the owner want that? | M1 | |
 | Q4 | Where is the data on Unraid? | M0 | `/mnt/user/appdata/OSRS_Assistant`. Cache preferred, overflow to the array. "Exclusive access" is not possible with overflow, see risk R7 |
 | Q5 | Does the owner accept the backup wake method in risk R4, if it is necessary? | M4 | |
 | Q6 | Does the existing bot already run a different program? | M0 | No. It was made for this project and is not used |
@@ -39,7 +40,10 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Push to the private GitHub repository (merged into `main`)
 - [x] Automatic update script `deploy/update.sh`. 16 tests pass in `tests/test_update.sh`, with a fake docker
 - [x] Update script works on the real server (`e6fe44b` to `99effb0`)
-- [ ] Hourly timer for the update script
+- [x] Hourly timer for the update script: cancelled. Unraid makes the updates (D16)
+- [x] Unraid container and templates. Tested here with the template code and update code of Unraid 7.1.4
+- [ ] Containers work on the real server, and the update button works
+- [ ] Remove the old installation
 - [x] Docker Compose with the RTX 2000E selected by its GPU ID (configuration checked only)
 - [x] LLM check script
 - [x] Voice test bot
@@ -132,6 +136,9 @@ States: open, fixed, watching.
 | 2026-12-29 | New code goes on a branch. The owner merges it into `main` | The owner can look at each change first |
 | 2026-12-29 | The server updates itself from `main`. It pulls with a read-only key for this repository only. It never updates from other branches | Owner's request. A merge by the owner is the approval |
 | 2026-12-29 | Continue with voice. Move the checks for 2 speakers, 10 minutes and reconnect from M0 to M4 | Owner does not want to repeat the voice test. The largest risk (receive with encryption) is answered. Remaining risk is accepted |
+| 2026-12-30 | Our code runs as one Unraid container with an update button. The model stays in the official llama.cpp container. This replaces `update.sh` | Owner's request. Small updates do not download the large model image again |
+| 2026-12-30 | The bot reaches the model at `172.17.0.1:9931`, open only on the server | No user-made Docker network is necessary. Unraid can remove such networks after a restart |
+| 2026-12-30 | Publish images in the Docker format, not as a single OCI manifest | Unraid 7.1.4 does not ask for single OCI manifests and then shows "not available" |
 
 ## Measurements
 

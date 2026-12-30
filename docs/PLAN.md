@@ -43,12 +43,13 @@ The project is a success when:
 | D7 | Prices | Request all prices each hour. Keep every result, from the start, with no deletion. |
 | D8 | Code | Private GitHub repository `SilentChissi725/osrs-assistant`. |
 | D9 | Upload rate | About one time each minute. |
-| D10 | Data place | `/mnt/user/appdata/OSRS_Assistant/`, with folders such as `Wiki` and `Prices`. The share prefers the cache drive and overflows to the HDD array. |
+| D10 | Data place | `/mnt/user/appdata/OSRS_Assistant/`. Models in `Models`. All other data in `Data`, with folders such as `Data/Wiki` and `Data/Prices`. The share prefers the cache drive and overflows to the HDD array. |
 | D11 | Wiki download | Use the wiki API directly. One full download, then weekly changes only. Do not contact the wiki team first. |
 | D12 | Wiki images | Change useful images to text with a vision model. |
 | D13 | Market function | Later: price trends, items that move together, all-time lows, warnings for new and changed items. |
 | D14 | General questions | Answer "best setup for X" and "good money maker for me" with the player's levels, gear and boss kills. |
-| D15 | Discord bot | The owner has a bot. The owner keeps the token in a password manager and enters it in `.env`. |
+| D16 | Installation | A container on the Unraid Docker page, with its update button. |
+| D15 | Discord bot | The owner has a bot. The owner keeps the token in a password manager and enters it in the Unraid container. |
 
 ## 3. Decisions by the builder
 
@@ -119,7 +120,9 @@ flowchart LR
   WIKI[OSRS Wiki] --> WS
 ```
 
-| Container | Function | GPU | Open to internet |
+Two containers on Unraid: `OSRS-LLM` (official llama.cpp image) and `OSRS-Assistant` (our image). The parts `gateway`, `api`, `speech`, `bot` and `wiki-sync` run in `OSRS-Assistant`. A new optional setting must have a default value, because Unraid does not add new fields to a container that exists.
+
+| Part | Function | GPU | Open to internet |
 |---|---|---|---|
 | `gateway` | TLS. Passes only the three upload routes. | No | Yes, through playit.gg |
 | `api` | Accounts, linking, search, answer logic | No | No |
@@ -428,7 +431,7 @@ Later ideas, not in the plan: damage calculator for exact gear comparison, goal 
 | R4 | "Hey Wise Old Man" has no ready-made detector. We must train one. | Train with synthetic speech. Backup: short local STT check at the start of each sentence. This needs approval, because it transcribes other speech. |
 | R5 | A plugin update changes the data format. | Accept 1.x only. Keep sample files as tests. |
 | R6 | Windows shows a warning for the unsigned uploader. | Explain it in the guide. Publish the checksum and the source. |
-| R7 | SQLite can be damaged on Unraid `/mnt/user` shares. | The owner keeps `/mnt/user` because files can overflow to the array. Thus: only one container writes to each database. Do not use SQLite WAL mode. `wiki-sync` builds a new wiki database file and then replaces the old one; `api` only reads it. Check each database at start. Make a daily backup. If damage occurs one time, move only the databases to `/mnt/cache`. |
+| R7 | SQLite can be damaged on Unraid `/mnt/user` shares. | The owner keeps `/mnt/user` because files can overflow to the array. Thus: only one program writes to each database. Do not use SQLite WAL mode. `wiki-sync` builds a new wiki database file and then replaces the old one; `api` only reads it. Check each database at start. Make a daily backup. If damage occurs one time, move only the databases to `/mnt/cache`. |
 | R8 | The upload route is open to the internet. | Three routes only, tokens, limits, TLS. |
 | R9 | Trends are wrong because the price source changed on 30 September 2026. | Store the source with each row. Do not compare volume across the date. |
 | R10 | The market function finds links that are accidents. | Use recipe links first. Test in two periods. Show the data. |
@@ -447,7 +450,8 @@ Later ideas, not in the plan: damage calculator for exact gear comparison, goal 
 /market       Python: trends and warnings (M7)
 /uploader     Go: Windows tray program
 /deploy       Gateway settings, Unraid notes
-/docker-compose.yml
+/deploy/unraid  Unraid templates
+/.github      Builds and publishes the container image
 /tests        40 questions, sample account files
 /docs         PLAN.md, TRACKER.md, setup guides
 ```

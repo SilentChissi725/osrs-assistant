@@ -40,6 +40,8 @@ services:
   voice-test:
     build: ./bot
     container_name: osrs-voice-test
+    command: ["node", "dist/voice-test.js"]
+    user: "0:0"
     profiles: [test]
     environment:
       DISCORD_TOKEN: ${DISCORD_TOKEN}
