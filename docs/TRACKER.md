@@ -4,9 +4,9 @@ Read this file at the start of each work session. Update it at the end of each w
 
 ## Now
 
-- **Milestone:** M0
-- **State:** both models run on the RTX 2000E. The updater works on the server. In the first solo voice test, the bot joined and noticed the speaker, but it could not join again after `reconnect` (issue 4)
-- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge `fix-reconnect`, run `update.sh`, build the voice test again and repeat the 2-minute solo test. Then the full test with a friend. Then the hourly timer in User Scripts
+- **Milestone:** M0 is closed. M1 is next
+- **State:** both models run on the RTX 2000E. The updater works on the server. Voice receive works with encryption: the owner says that the recording is clear. Reconnect is fixed, but not proven with Discord (issue 4)
+- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. Now: merge the open branch and make the hourly timer in User Scripts. Then remove the test recordings. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -44,8 +44,8 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] LLM check script
 - [x] Voice test bot
 - [x] Run llama.cpp with each test model. Record memory and speed
-- [ ] Voice receive test: 2 speakers, 10 minutes, 1 reconnect
-- [ ] Decide: continue with voice, or change the plan
+- [x] Voice receive test, short version: 1 speaker, 10 seconds of speech, clear
+- [x] Decide: continue with voice
 
 ### M1 Account data and price log
 - [ ] API and database
@@ -80,7 +80,7 @@ Read this file at the start of each work session. Update it at the end of each w
 - [ ] STT with OSRS word list
 - [ ] TTS
 - [ ] `/join`, `/leave`, `/privacy`
-- [ ] Voice test
+- [ ] Voice test with the real bot. Include the checks moved from M0: 2 speakers, 10 minutes, 1 reconnect
 
 ### M5 Images
 - [ ] Image list and filter
@@ -112,7 +112,7 @@ States: open, fixed, watching.
 | 1 | A speaker becomes silent for the bot | Voice, discord.js library | 0 (found in source code) | The library closes the audio stream after repeated decryption failures | | Subscribe again on the next speech. Counted as "stream restarts" in the voice test | watching |
 | 2 | Voice keys can show in logs | Voice, discord.js library | 0 (found in source code) | Debug messages contain session data | | Never print debug messages. Only count them | watching |
 | 3 | Containers cannot reach the LLM | llama.cpp | 0 (found in documents) | New versions use port 9931 as default | | Port 8080 is set in `docker-compose.yml` | fixed |
-| 4 | "The operation was aborted" after `/osrs-voicetest reconnect` | Voice test bot | 1 | Our error. `disconnect()` in the discord.js library erases the channel ID, thus `rejoin()` asked for no channel | | Give the channel ID to `rejoin()`. Test in `bot/src/reconnect.test.ts` fails without the fix. The real bot must use the same function | watching, until the test with Discord passes |
+| 4 | "The operation was aborted" after `/osrs-voicetest reconnect` | Voice test bot | 1 | Our error. `disconnect()` in the discord.js library erases the channel ID, thus `rejoin()` asked for no channel | | Give the channel ID to `rejoin()`. Test in `bot/src/reconnect.test.ts` fails without the fix. The real bot must use the same function | watching. Not proven with Discord. Check in M4 |
 
 ## Session notes
 
@@ -131,6 +131,7 @@ States: open, fixed, watching.
 | 2026-12-29 | Claude uses only the `osrs-assistant` repository for this project | The Claude app can see all repositories of the owner, for future projects |
 | 2026-12-29 | New code goes on a branch. The owner merges it into `main` | The owner can look at each change first |
 | 2026-12-29 | The server updates itself from `main`. It pulls with a read-only key for this repository only. It never updates from other branches | Owner's request. A merge by the owner is the approval |
+| 2026-12-29 | Continue with voice. Move the checks for 2 speakers, 10 minutes and reconnect from M0 to M4 | Owner does not want to repeat the voice test. The largest risk (receive with encryption) is answered. Remaining risk is accepted |
 
 ## Measurements
 
@@ -141,6 +142,7 @@ States: open, fixed, watching.
 | 2026-12-29 | LLM speed, 1.9k token prompt | Qwen: read 1117, write 26 tokens/s, mean 3.2 s. Gemma: read 949, write 26 tokens/s, mean 2.7 s | Record only |
 | 2026-12-29 | LLM first check, 6 questions | Qwen: script 6 of 6, but 1 answer was wrong (ironman) and 2 had false or mixed facts. Gemma: 5 of 6, 1 wrong (ironman), no false extra facts | Real test is in M3 |
 | 2026-12-29 | LLM check again, with the effect of the account type in the prompt | Gemma: 6 of 6, all answers correct when read. Mean 2.9 s | |
+| 2026-12-29 | Voice receive, 1 speaker | 483 packets, 0 decode errors, 2 decryption failures (0.41%). Recording is clear | Less than 1% bad |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |

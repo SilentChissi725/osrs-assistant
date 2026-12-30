@@ -1,6 +1,6 @@
 # Wise Old Man Assistant: project plan
 
-Version 1.1, 2026-12-29. Status: **M0 in progress**. Version 1.1 adds the owner's changes: direct wiki download, images, price log, market function, general questions.
+Version 1.1, 2026-12-29. Status: **M0 closed, M1 next**. Version 1.1 adds the owner's changes: direct wiki download, images, price log, market function, general questions.
 
 Read this file and `TRACKER.md` before you start work. This file tells you what to build and why. `TRACKER.md` tells you what is done, what is next, and which problems came back.
 
@@ -405,11 +405,11 @@ Finish each milestone and its test before you start the next one.
 
 | # | Build | Done when |
 |---|---|---|
-| **M0** Base and risk test | Repository, Docker Compose for Unraid, LLM on the RTX 2000E, small voice receive test | LLM answers on the GPU. The memory table has real numbers. The bot records 10 minutes of clear speech from 2 speakers, and one reconnect does not break it. |
+| **M0** Base and risk test | Repository, Docker Compose for Unraid, LLM on the RTX 2000E, small voice receive test | LLM answers on the GPU. The memory table has real numbers. The bot records clear speech from an encrypted voice channel. (Checks with 2 speakers, 10 minutes and a reconnect are now in M4.) |
 | **M1** Account data and price log | API, database, gateway, playit tunnel, uploader, hiscores, `/register`, `/account`, `/status`, hourly price log | Two players on two PCs are linked. `/status` shows data less than 2 minutes old. Their data does not mix. The price log has 7 days with no missing hour, after one planned stop. |
 | **M2** Wiki copy | First download, weekly update, search, gear and money making tables | A second update on the same day downloads 0 pages. The correct page is in the top 5 for 36 of 40 test questions. |
 | **M3** Text answers | Answer logic, tools, `/ask`, model test | 34 of 40 test answers are correct. No answer uses another player's data. Only the asker sees the reply. |
-| **M4** Voice | Wake word, STT, TTS, `/join`, `/privacy` | 18 of 20 wake phrases work. Not more than 1 false start in 1 hour of normal talk. The 5 second target is met or accepted by the owner. |
+| **M4** Voice | Wake word, STT, TTS, `/join`, `/privacy` | 18 of 20 wake phrases work. Not more than 1 false start in 1 hour of normal talk. The 5 second target is met or accepted by the owner. The bot works for 10 minutes with 2 speakers and hears both after a reconnect. |
 | **M5** Images | Image list, filter, sample of 100, descriptions, images in answers | The owner accepts the sample. 8 of 10 map or diagram questions improve, and no text answer becomes worse. |
 | **M6** Finish | Backups, error alerts by DM, setup guides for the owner and friends, automatic uploader builds | A friend installs the uploader with the guide only. A restore from backup works. |
 | **M7** Market | Full price history, trends, related items, warnings, `/price` history, `/watch` | On past updates, the warnings find the known changed items. Lows and highs agree with the wiki graph for 20 items. |
@@ -422,7 +422,7 @@ Later ideas, not in the plan: damage calculator for exact gear comparison, goal 
 
 | # | Risk | What we do |
 |---|---|---|
-| R1 | Discord does not document voice receive for bots. It can break. The Python add-on for it has only unmerged fixes for DAVE. The discord.js library can decrypt received audio. | Use discord.js (B1). Test in M0, before other work. If it fails, voice becomes a push-to-talk or text function. |
+| R1 | Discord does not document voice receive for bots. It can break. The Python add-on for it has only unmerged fixes for DAVE. The discord.js library can decrypt received audio. | Use discord.js (B1). M0 showed that receive works for 1 speaker. Not proven: 2 speakers, long use, reconnect. Test these at the start of M4. If they fail, voice becomes a push-to-talk or text function. |
 | R2 | A small LLM gives false facts. | Tools, short context, wiki links, 40-question test. |
 | R3 | The wiki team blocks the tool because of high load. | One request at a time, groups of 50, pauses, clear User-Agent with contact, resume function. Never download the full copy two times. |
 | R4 | "Hey Wise Old Man" has no ready-made detector. We must train one. | Train with synthetic speech. Backup: short local STT check at the start of each sentence. This needs approval, because it transcribes other speech. |
