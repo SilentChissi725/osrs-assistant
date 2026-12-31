@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import sqlite3
@@ -285,6 +286,44 @@ class Search:
             for id, page, heading, text in self.db.execute(f"SELECT id, page, heading, text FROM parts WHERE id IN ({marks})", group):
                 result[id] = (page, heading, text)
         return result
+
+    def page_of(self, name: str) -> int | None:
+        """The page with this name or other name. Items of a player can have a number at the end: "Dharok's helm 75"."""
+        for text in (name, re.sub(r"\s+\d+$", "", name), re.sub(r"\s*\([^)]*\)$", "", name)):
+            row = self.db.execute("SELECT page FROM names WHERE name = ? ORDER BY own DESC LIMIT 1", (key(text),)).fetchone()
+            if row:
+                return row[0]
+        return None
+
+    def gear(self, name: str) -> dict[str, Any] | None:
+        page = self.page_of(name)
+        row = self.db.execute("SELECT slot, needs, bonuses FROM gear WHERE page = ?", (page,)).fetchone() if page else None
+        return {"slot": row[0], "needs": json.loads(row[1]), **json.loads(row[2])} if row else None
+
+    def methods(self) -> list[dict[str, Any]]:
+        """The money making guides as numbers, see money.py."""
+        rows = self.db.execute("SELECT page, method FROM money ORDER BY page").fetchall()
+        return [{"title": self.pages[page][0], **json.loads(method)} for page, method in rows]
+
+    def read(self, name: str, about: str = "", limit: int = 6000) -> dict[str, Any] | None:
+        """One page. With `about`, the parts that fit it best, in the order of the page."""
+        page = self.page_of(name) or self.page_of(self.correct(name))
+        if page is None:
+            return None
+        rows = self.db.execute("SELECT id, heading, text FROM parts WHERE page = ? ORDER BY id", (page,)).fetchall()
+        place = {(heading, text): n for n, (_, heading, text) in enumerate(rows)}
+        about = " ".join(about.lower().split())
+        order = self._best_parts(page, about, " " + about) if about else [(h, t) for _, h, t in rows]
+        chosen: list[tuple[str, str]] = []
+        size = 0
+        for heading, text in order:
+            if size + len(text) > limit and chosen:
+                break
+            chosen.append((heading, text))
+            size += len(text)
+        chosen.sort(key=lambda part: place[part])
+        title = self.pages[page][0]
+        return {"title": title, "parts": chosen, "headings": list(dict.fromkeys(h for _, h, _ in rows if h)), "link": Hit(title, "", "", 0, "").link}
 
     def close(self) -> None:
         self.db.close()

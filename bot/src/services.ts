@@ -79,6 +79,24 @@ export function accountsService(env: NodeJS.ProcessEnv): Service {
   };
 }
 
+/** The assistant: plans, looks things up and writes the answer. It gets no secrets. */
+export function assistantService(env: NodeJS.ProcessEnv): Service {
+  return {
+    name: "assistant",
+    command: "/usr/bin/python3",
+    args: ["-m", "assistant"],
+    cwd: "/opt/osrs/api",
+    env: {
+      PATH: env.PATH,
+      HOME: "/tmp",
+      PYTHONPATH: "/opt/osrs/python:/opt/osrs/wiki-sync",
+      WIKI_FOLDER: WIKI,
+      PRICES_FOLDER: PRICES,
+      LLM_URL: env.LLM_URL,
+    },
+  };
+}
+
 export function botService(env: NodeJS.ProcessEnv, directory: string): Service {
   return { name: "bot", command: process.execPath, args: [`${directory}/main.js`], env: { ...env, HOME: "/tmp" } };
 }

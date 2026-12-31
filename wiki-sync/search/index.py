@@ -10,8 +10,10 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .clean import _args, sections
+from .gear import gear
+from .money import method
 
-FORMAT = 2  # Change this number if the content of search.db changes. Then the next start builds it again.
+FORMAT = 3  # Change this number if the content of search.db changes. Then the next start builds it again.
 MAX_PART = 1600  # characters
 
 TABLES = """
@@ -19,6 +21,8 @@ CREATE TABLE facts (name TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
 CREATE TABLE pages (id INTEGER PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, links INTEGER NOT NULL);
 CREATE TABLE parts (id INTEGER PRIMARY KEY, page INTEGER NOT NULL, heading TEXT NOT NULL, text TEXT NOT NULL);
 CREATE TABLE names (name TEXT NOT NULL, page INTEGER NOT NULL, heading TEXT, own INTEGER NOT NULL);
+CREATE TABLE gear (page INTEGER PRIMARY KEY, slot TEXT NOT NULL, needs TEXT NOT NULL, bonuses TEXT NOT NULL);
+CREATE TABLE money (page INTEGER PRIMARY KEY, method TEXT NOT NULL);
 CREATE TABLE spelling (word TEXT PRIMARY KEY, weight REAL NOT NULL) WITHOUT ROWID;
 CREATE VIRTUAL TABLE words USING fts5 (title, heading, text, content='', tokenize="porter unicode61 remove_diacritics 2");
 """
@@ -114,6 +118,10 @@ def build(source: Path, target: Path) -> dict[str, float]:
         code = codes[title]
         db.execute("INSERT INTO pages VALUES (?, ?, ?, ?)", (id, title, kind_of(title, code), links[title]))
         parts = [(part.heading, text) for part in sections(code, codes.get) for text in split(part.text)]
+        if wearable := gear(code):
+            db.execute("INSERT INTO gear VALUES (?, ?, ?, ?)", (id, *wearable))
+        if title.startswith("Money making guide/") and (way := method(code)):
+            db.execute("INSERT INTO money VALUES (?, ?)", (id, way))
         where = origin.get(title.lower(), [])
         if where:
             # The best sources first: a page with many links is about a well known monster or shop.

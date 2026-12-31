@@ -1,6 +1,7 @@
 # Questions as players type them: nicknames, typing errors, no names of guides.
 # Written before the search was built. `pages`: one of these pages must be in the top 5.
 # Page names checked with the wiki copy of 2026-12-31.
+- {question: "whats the best setup for vorkatn, non-melee", pages: ["Vorkath/Strategies"]}
 - {question: "where do i get a fire cape", pages: ["Fire cape", "TzHaar Fight Cave", "TzHaar Fight Cave/Strategies"]}
 - {question: "how 2 kill vork", pages: ["Vorkath/Strategies"]}
 - {question: "best setup for royal titans", pages: ["Royal Titans/Strategies"]}

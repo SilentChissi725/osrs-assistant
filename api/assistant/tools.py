@@ -1,0 +1,119 @@
+"""What the language model can look up. All of it only reads."""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Awaitable, Callable
+
+from search.query import Search
+
+from .money import KINDS, money_makers
+from .player import STYLES, Player
+from .prices import Prices
+
+MAX_RESULT = 6500  # characters for one lookup
+
+# The model must see this text: the form of its plan forces the names, but the model does not see the form.
+GUIDE = """search_wiki {"query"}: search the OSRS Wiki. Write a short, clear query with the correct names of the game.
+read_page {"page", "about"}: read one wiki page. Good pages: "<Boss>/Strategies" for gear and tactics, "<Quest>/Quick guide" for steps, "<Item>" for stats and sources, "<Skill> training", "Money making guide". "about" says which part you need.
+my_gear {"style"}: the best melee, ranged or magic gear that this player has, for each slot. Use it for each question about gear or setups.
+my_items {"names"}: how many of some items the player has. Example: "shark, prayer potion". Empty: the most valuable items.
+my_progress {"about", "words"}: quests, diaries, combat achievements or slayer of this player. "words" is a name, or empty for a list.
+my_kills {}: how often the player killed each boss. Use it to know if the player is a beginner at bosses.
+money_makers {"kind"}: the most profitable methods that this player can do now, with the profit for one hour at current prices. "kind" is any, combat or skilling. Use it for each question about making money.
+prices {"names"}: current Grand Exchange prices. Example: "Rune crossbow, Dragon bones"."""
+
+_text = {"type": "string", "maxLength": 120}
+
+
+def _form(tool: str, **fields: Any) -> dict[str, Any]:
+    fields = {"tool": {"const": tool}, **fields}
+    return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
+
+
+FORMS = [
+    _form("search_wiki", query=_text),
+    _form("read_page", page=_text, about=_text),
+    _form("my_gear", style={"enum": list(STYLES)}),
+    _form("my_items", names=_text),
+    _form("my_progress", about={"enum": ["quests", "diaries", "combat achievements", "slayer"]}, words=_text),
+    _form("my_kills"),
+    _form("money_makers", kind={"enum": list(KINDS)}),
+    _form("prices", names=_text),
+]
+
+
+class Tools:
+    def __init__(self, search: Search | None, player: Player | None, prices: Prices, kills: Callable[[], Awaitable[str]]) -> None:
+        self.search, self.player, self.prices, self.kills = search, player, prices, kills
+        self.pages: dict[str, str] = {}  # title and link of each page that the model read, for the sources
+
+    @staticmethod
+    def label(call: dict[str, Any]) -> str:
+        """What the player sees while the assistant works."""
+        tool = call["tool"]
+        return {
+            "search_wiki": lambda: f"Searching the wiki: {call['query']}",
+            "read_page": lambda: f"Reading: {call['page']}",
+            "my_gear": lambda: f"Looking at your {call['style']} gear",
+            "my_items": lambda: f"Looking in your bank: {call['names']}",
+            "my_progress": lambda: f"Looking at your {call['about']}",
+            "my_kills": lambda: "Looking at your boss kills",
+            "money_makers": lambda: "Calculating what makes money for you",
+            "prices": lambda: f"Checking prices: {call['names']}",
+        }[tool]()
+
+    async def run(self, call: dict[str, Any]) -> str:
+        tool = call["tool"]
+        if tool.startswith("my_") and not self.player:
+            return "No account of the player is linked. General advice only. The player can link one with /register."
+        if tool in ("search_wiki", "read_page") and not self.search:
+            return "The wiki copy is not ready yet."
+        if tool == "search_wiki":
+            return self._search(call["query"])
+        if tool == "read_page":
+            return self._read(call["page"], call["about"])
+        if tool == "my_gear":
+            return self.player.gear(call["style"], self.search.gear) if self.search else "The wiki copy is not ready yet."
+        if tool == "my_items":
+            return self.player.find(call["names"], self._title)
+        if tool == "my_progress":
+            return self.player.progress(call["about"], call["words"], self._title)
+        if tool == "my_kills":
+            return await self.kills()
+        if tool == "money_makers":
+            if not self.search:
+                return "The wiki copy is not ready yet."
+            text, titles = money_makers(self.search.methods(), self.player, self.prices, call["kind"], self.search.gear)
+            self.pages.update(titles)
+            return text + (f"\n\n{self._read('Ironman money making guide', 'money')}" if self.player and self.player.alone else "")
+        return self.prices.text([n.strip() for n in re.split(r"[,;]", call["names"]) if n.strip()])
+
+    def _title(self, name: str) -> str | None:
+        """The correct name for a nickname or an old name."""
+        page = self.search.page_of(name) if self.search else None
+        return self.search.pages[page][0] if page else None
+
+    def _search(self, query: str) -> str:
+        hits = self.search.find(query)
+        if not hits:
+            return "Nothing found. Try the correct name of the item, boss or quest."
+        lines, size = [], 0
+        for hit in hits:
+            if size + len(hit.text) > MAX_RESULT and lines:
+                lines.append(f"Also found, not shown: {hit.title}")
+                continue
+            self.pages[hit.title] = hit.link
+            lines.append(f"[{hit.title}{' > ' + hit.heading if hit.heading else ''}]\n{hit.text}")
+            size += len(hit.text)
+        return "\n\n".join(dict.fromkeys(lines))
+
+    def _read(self, page: str, about: str) -> str:
+        found = self.search.read(page, about, MAX_RESULT)
+        if not found:
+            return f'There is no page "{page}".\n' + self._search(f"{page} {about}")
+        self.pages[found["title"]] = found["link"]
+        text = "\n\n".join(f"[{found['title']}{' > ' + heading if heading else ''}]\n{part}" for heading, part in found["parts"])
+        shown = {heading for heading, _ in found["parts"]}
+        more = [h for h in found["headings"] if h not in shown][:25]
+        return text + (f"\n\nOther parts of this page: {'; '.join(more)}" if more else "")

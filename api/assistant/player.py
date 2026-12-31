@@ -1,0 +1,179 @@
+"""What the assistant knows about the account of a player, as short text for the language model.
+
+Give the effect of a fact, not only its name: "ironman" alone did not stop the model from saying "buy it".
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from typing import Any, Callable
+
+TYPES = {
+    "ironman": "ironman: cannot use the Grand Exchange or trade, must get every item himself",
+    "hardcore_ironman": "hardcore ironman: cannot use the Grand Exchange or trade, and loses the status after one death. Safety is most important",
+    "ultimate_ironman": "ultimate ironman: cannot use the Grand Exchange, trade or a bank",
+    "group_ironman": "group ironman: cannot use the Grand Exchange, trades only with the own group",
+    "hardcore_group_ironman": "hardcore group ironman: cannot use the Grand Exchange, trades only with the own group, deaths cost lives of the group",
+    "unranked_group_ironman": "unranked group ironman: cannot use the Grand Exchange, trades only with the own group",
+}
+STYLES = {
+    # Attack bonuses of the style, the strength bonus, and how much it counts.
+    "melee": (("astab", "aslash", "acrush"), "str", 1.2),
+    "ranged": (("arange",), "rstr", 1.6),
+    "magic": (("amagic",), "mdmg", 5.0),
+}
+SLOTS = ("head", "cape", "neck", "ammo", "weapon", "2h", "shield", "body", "legs", "hands", "feet", "ring")
+
+
+def age(seconds: float) -> str:
+    if seconds < 3600:
+        return f"{max(1, round(seconds / 60))} minutes old"
+    return f"{round(seconds / 3600)} hours old" if seconds < 172_800 else f"{round(seconds / 86_400)} days old"
+
+
+def amount(value: float) -> str:
+    for size, sign in ((1e9, "b"), (1e6, "m"), (1e3, "k")):
+        if value >= size:
+            return f"{value / size:.1f}{sign}"
+    return str(int(value))
+
+
+class Player:
+    def __init__(self, rsn: str, data: dict[str, Any], taken: int, clock: Callable[[], float] = time.time) -> None:
+        self.rsn, self.data, self.taken, self.clock = rsn, data, taken, clock
+
+    def levels(self) -> dict[str, int]:
+        skills = self.data.get("skills") or {}
+        return {name: s["level"] for name, s in skills.items() if isinstance(s, dict) and isinstance(s.get("level"), int)}
+
+    @property
+    def alone(self) -> bool:
+        """An ironman account of any type: no Grand Exchange."""
+        return "ironman" in str(self.data.get("accountTypeName"))
+
+    def items(self) -> dict[str, dict[str, Any]]:
+        """All items that the player has, with the number, the places and the value."""
+        found: dict[str, dict[str, Any]] = {}
+        for place, box in self.data.items():
+            if not isinstance(box, dict) or not isinstance(box.get("items"), list) or place in ("grandExchange",):
+                continue
+            for item in box["items"]:
+                if not isinstance(item, dict) or not item.get("name") or not item.get("quantity"):
+                    continue
+                entry = found.setdefault(item["name"], {"quantity": 0, "places": [], "value": 0})
+                entry["quantity"] += item["quantity"]
+                entry["value"] += item.get("value") or 0
+                name = re.sub(r"(?<!^)([A-Z])", r" \1", place).lower()
+                if name not in entry["places"]:
+                    entry["places"].append(name)
+        return found
+
+    def card(self) -> str:
+        """Always in front of the question. Short, because the model reads it each time."""
+        data, levels = self.data, self.levels()
+        kind = str(data.get("accountTypeName") or "normal")
+        lines = [f"Player: {self.rsn}. Account: {TYPES.get(kind, kind.replace('_', ' '))}. This data is {age(self.clock() - self.taken)}."]
+        if levels:
+            lines.append(f"Levels: {', '.join(f'{name} {level}' for name, level in levels.items())}. Combat {data.get('combatLevel', '?')}, total {data.get('totalLevel', '?')}.")
+        quests = data.get("quests")
+        if isinstance(quests, dict):
+            lines.append(f"Quests: {quests.get('finished', '?')} of {quests.get('total', '?')} finished, {quests.get('questPoints', '?')} quest points.")
+        items = self.items()
+        bank = data.get("bank") or {}
+        if bank.get("loaded") or bank.get("items"):
+            coins = items.get("Coins", {}).get("quantity", 0) + 1000 * items.get("Platinum token", {}).get("quantity", 0)
+            lines.append(f"Money: {amount(coins)} coins. All items together: about {amount(sum(i['value'] for i in items.values()))}.")
+        else:
+            lines.append("Bank: not known. The player must open it one time in the game.")
+        task = ((data.get("slayer") or {}).get("currentTask")) or {}
+        if task.get("hasTask") and task.get("name"):
+            lines.append(f"Slayer task: {task.get('amountRemaining')} {task['name']} from {task.get('assignedMasterName') or 'a master'}.")
+        regions = (data.get("achievementDiaries") or {}).get("regions") or []
+        done = [f"{r.get('name')} {tier}" for r in regions if isinstance(r, dict) for tier in ("elite", "hard", "medium", "easy") if (r.get(tier) or {}).get("complete")]
+        best = {name.rsplit(" ", 1)[0]: name for name in reversed(done)}
+        if best:
+            lines.append("Diaries finished up to: " + ", ".join(sorted(best.values())) + ".")
+        return "\n".join(lines)
+
+    def find(self, words: str, title: Callable[[str], str | None] = lambda name: None) -> str:
+        """Items by name. More than one name: "shark, prayer potion". `title` knows the nicknames: "bcp"."""
+        items = self.items()
+        if not items:
+            return "No items known. The player must open the bank one time in the game."
+        if words.strip().lower() in ("", "all", "everything", "bank", "items", "my items"):
+            top = sorted(items.items(), key=lambda i: -i[1]["value"])[:30]
+            return "The most valuable items of the player: " + "; ".join(f"{name} x{i['quantity']} ({amount(i['value'])})" for name, i in top)
+        lines = []
+        for wish in [w.strip().lower() for w in re.split(r"[,;/]| and | or ", words) if w.strip()][:15]:
+            hits: list[tuple[str, dict[str, Any]]] = []
+            for text in (wish, (title(wish) or "").lower()):
+                parts = [p.rstrip("s") for p in re.findall(r"[a-z0-9'()+]+", text)]
+                hits = hits or [(name, i) for name, i in items.items() if parts and all(p in name.lower() for p in parts)]
+            hits.sort(key=lambda h: (len(h[0]), h[0]))
+            lines.append(f"{wish}: " + ("; ".join(f"{name} x{i['quantity']} ({', '.join(i['places'])})" for name, i in hits[:8]) or "the player does not have it"))
+        return "\n".join(lines)
+
+    def gear(self, style: str, stats: Callable[[str], dict[str, Any] | None], each: int = 4) -> str:
+        """The best gear that the player has for each slot, by its bonuses. Special effects do not count here."""
+        attack, strength, factor = STYLES[style]
+        levels = self.levels()
+        slots: dict[str, list[tuple[float, str]]] = {}
+        for name in self.items():
+            numbers = stats(name)
+            if not numbers:
+                continue
+            hit = max(numbers[a] for a in attack)
+            power = numbers[strength]
+            value = hit + factor * power + 0.5 * numbers["prayer"] + 0.02 * sum(numbers[d] for d in ("dstab", "dslash", "dcrush", "dmagic", "drange"))
+            if numbers["slot"] in ("weapon", "2h") and hit <= 0:
+                continue
+            low = [f"{level} {skill}" for skill, level in numbers["needs"].items() if levels.get(skill, 99) < level]
+            kind = max(attack, key=lambda a: numbers[a])[1:] if style == "melee" and hit else style
+            facts = [f"{kind.replace('arange', 'ranged')} {hit:+}"] if hit else []
+            if power:
+                facts.append(f"{'magic damage' if style == 'magic' else 'strength'} +{power}{'%' if style == 'magic' else ''}")
+            if numbers["prayer"] > 0:
+                facts.append(f"prayer +{numbers['prayer']}")
+            if low:
+                facts.append(f"CANNOT WEAR YET: needs {', '.join(low)}")
+                value -= 1000
+            if hit <= 0 and power <= 0 and numbers["prayer"] <= 0:
+                value -= 500  # It only gives defence, or belongs to a different style. Only if there is nothing else.
+                facts.insert(0, "only defence")
+            slots.setdefault(numbers["slot"], []).append((value, f"{name} ({', '.join(facts)})"))
+        for slot, found in slots.items():
+            useful = [entry for entry in found if entry[0] > -400 or "CANNOT WEAR" in entry[1]]
+            slots[slot] = useful or sorted(found, reverse=True)[:1]
+        lines = [f"{slot}: " + "; ".join(text for _, text in sorted(slots[slot], reverse=True)[:each]) for slot in SLOTS if slot in slots]
+        return f"Best {style} gear that the player has, by numbers. Special effects are not in the numbers:\n" + "\n".join(lines) if lines else f"The player has no {style} gear, or the bank is not known."
+
+    def progress(self, about: str, words: str, title: Callable[[str], str | None] = lambda name: None) -> str:
+        data = self.data
+        if about == "quests" and words:
+            words = title(words) or words
+        wish = [w for w in re.findall(r"[a-z0-9']+", words.lower()) if w not in ("the", "of", "quest", "quests", "diary", "and", "my", "all")]
+        fits = lambda name: not wish or any(w in name.lower() for w in wish)  # noqa: E731
+        if about == "quests":
+            entries = (data.get("quests") or {}).get("entries") or []
+            if not entries:
+                return "The quests of the player are not known."
+            states = {"FINISHED": "finished", "IN_PROGRESS": "started, not finished", "NOT_STARTED": "not started"}
+            exact = [e for e in entries if words and words.strip().lower() == str(e.get("name", "")).lower()]
+            chosen = exact or [e for e in entries if fits(str(e.get("name", ""))) and (wish or e.get("state") != "FINISHED")]
+            return "\n".join(f"{e['name']}: {states.get(e.get('state'), 'unknown')}" for e in chosen[:60]) or "No quest with that name."
+        if about == "diaries":
+            regions = (data.get("achievementDiaries") or {}).get("regions") or []
+            lines = [f"{r['name']}: " + ", ".join(f"{t} {'finished' if (r.get(t) or {}).get('complete') else str((r.get(t) or {}).get('tasksCompleted', '?')) + ' of ' + str((r.get(t) or {}).get('tasksTotal', '?'))}" for t in ("easy", "medium", "hard", "elite")) for r in regions if fits(r.get("name", ""))]
+            return "\n".join(lines) or "The diaries of the player are not known."
+        if about == "combat achievements":
+            tiers = (data.get("combatAchievements") or {}).get("tiers") or []
+            lines = [f"{t['name']}: {t.get('completed')} of {t.get('total')}" for t in tiers]
+            if wish:
+                lines += [f"{task['name']} ({t['name']}): {'done' if task.get('completed') else 'not done'}" for t in tiers for task in t.get("tasks", []) if fits(task.get("name", ""))][:25]
+            return "\n".join(lines) or "The combat achievements of the player are not known."
+        slayer = data.get("slayer") or {}
+        task = slayer.get("currentTask") or {}
+        now = f"{task.get('amountRemaining')} of {task.get('initialAmount')} {task.get('name')} left, from {task.get('assignedMasterName')}" if task.get("hasTask") else "no task now"
+        unlocks = [re.sub(r"(?<!^)([A-Z])", r" \1", k).lower() for k, v in (slayer.get("unlocks") or {}).items() if v]
+        return f"Slayer: {now}. Points: {slayer.get('points', '?')}. Tasks in a row: {slayer.get('tasksCompletedStreak', '?')}. Unlocked: {', '.join(unlocks) or 'nothing'}." if slayer else "The Slayer data of the player is not known."

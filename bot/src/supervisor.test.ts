@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { accountsService, modelEnvironment, modelService, wikiService } from "./services.js";
+import { accountsService, assistantService, modelEnvironment, modelService, wikiService } from "./services.js";
 import { FATAL_EXIT, Supervisor, type Service } from "./supervisor.js";
 
 const program = (name: string, code: string): Service => ({
@@ -79,6 +79,11 @@ test("the price log gets the contact but no Discord settings", () => {
   const names = Object.keys(wikiService("prices", { DISCORD_TOKEN: "x", OWNER_ID: "x", WIKI_CONTACT: "me", PATH: "/bin" }).env);
   assert.ok(names.includes("WIKI_CONTACT"));
   assert.ok(!names.some((name) => /DISCORD|OWNER/.test(name)));
+});
+
+test("the assistant gets no secrets", () => {
+  const names = Object.keys(assistantService({ DISCORD_TOKEN: "x", OWNER_ID: "x", WIKI_CONTACT: "x", PUBLIC_ADDRESS: "x" }).env);
+  assert.ok(!names.some((name) => /DISCORD|OWNER|CONTACT|PUBLIC/.test(name)));
 });
 
 test("the account service gets its address but no secrets", () => {

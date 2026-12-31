@@ -4,9 +4,9 @@ Read this file at the start of each work session. Update it at the end of each w
 
 ## Now
 
-- **Milestone:** M0 is closed. M1 is next
-- **State:** the wiki copy is complete on the server: 37,040 pages, 222,787 other names. The search is built and measured here with the real pages: 42 of 42, 59 of 60 and 45 of 45 questions
-- **Next step:** owner merges `wiki-search`, updates the container and tries `/wiki search`. Then M3: `/ask` with the search, the player card and the tools. The price log misses 1 old hour: find out which one and why. Open in M1: a friend links a PC. Open in M2: tables for gear by slot and money making methods (do them with the tools in M3). Do not ask the owner for a different voice test before M4
+- **Milestone:** M3, text answers. Small parts of M1 and M2 are open
+- **State:** `/ask` is built: the LLM plans its own lookups, reads, looks again and answers. All tests pass with a scripted model. No real model used it yet, because our workspace cannot download one
+- **Next step:** owner merges `ask`, updates the container and runs `assistant-check`. Read each answer, correct the prompts, then the model test with 40 questions. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -75,18 +75,20 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Check the start copy, then download only changed pages. Full download with resume as backup
 - [x] Page processing. `/home/claude/wikidata/pages.db` in the workspace of Claude is a copy for tests
 - [x] Weekly check on the server. A second check downloads 0 pages
-- [ ] `/wiki update` in Discord
+- [x] `/wiki update` in Discord
 - [x] Search with names and words
-- [ ] Tables: gear by slot, money making methods
+- [x] Typing errors, short forms and "non-melee" in the search
+- [x] Tables: gear by slot, money making methods
 - [x] Search test: `python3 tests/search_questions.py pages.db`
 
 ### M3 Text answers
-- [ ] Player card
-- [ ] Tools
-- [ ] Advice questions: `best_setup`, `money_makers`, `experience`
+- [x] Player card
+- [x] Lookups: wiki, page, gear, items, progress, kills, money makers, prices
+- [x] The LLM plans, looks up, looks again, answers (built, not tested with a real model)
+- [ ] `assistant-check` on the server. Correct the prompts
 - [ ] `/note`
-- [ ] `/ask` with hidden reply
-- [ ] Conversation memory
+- [x] `/ask` with hidden reply and `/forget`
+- [x] Conversation memory
 - [ ] Model test. Owner selects the model
 
 ### M4 Voice
@@ -133,6 +135,7 @@ States: open, fixed, watching.
 | 7 | `/status` shows "Something went wrong. The admin can see details in the bot log", and our log shows `Unknown interaction` | Discord | 1 | That text is not in our code and not in the code of the earlier bot. The owner's game bot uses the same bot token, also has `/status`, and answered first | | Our bot gets its own Discord application and token. No reset is necessary, because both programs belong to the owner. The log now explains this case | open |
 | 8 | The build of `main` fails at "Try the image", but the same code passed before | `tests/test_image.sh` | 1 | Our error. `docker logs` with `grep -q` and `pipefail`: the first match closes the pipe, docker fails, and the test says "absent". A check with `!` could pass although the bad text was there | | Read the full log first, then search. Shown with a false docker | watching |
 | 9 | `[wiki] The check stopped: the wiki refused the question (params)` after all pages were downloaded | Wiki copy | 1 | Our error. MediaWiki does not permit `generator=allpages` together with `redirects`. Our false wiki accepted it | | Use the lists `allpages` and `allredirects`, checked in the source of MediaWiki. The false wiki now refuses the old request too. The log shows the reason that the wiki gives | fixed. Second check on the server is complete |
+| 10 | `/wiki search` finds nothing useful for "whats the best setup for vorkatn, non-melee" | Wiki search | 1 | Our error. One typing error made the name unknown, "whats" matched a page name, and "melee" was searched although the player did not want it. All test questions had correct names | | Correct the spelling with the list of all names, know short forms, remove unwanted words. The question is now in the test. The larger fix is the new design: the LLM writes the search query | watching |
 
 ## Session notes
 
@@ -170,6 +173,8 @@ States: open, fixed, watching.
 | 2026-12-31 | Ask the hiscores only when the player asks something that needs them, not more than one time each day. The command says that it sends the player name | Same privacy reason as for the uploader |
 | 2026-12-31 | Each weekly check compares the revision numbers of all pages. No list of recent changes, no monthly check | 970 requests and about 15 minutes, most of them for the 222,787 other names. One method also finds deleted and moved pages |
 | 2026-12-31 | Search with names and words, without an AI model | It passes the test, needs no GPU memory and takes 60 ms |
+| 2027-01-01 | The LLM plans its own lookups (section 8 of `PLAN.md`). No "search, then answer from the text parts", no vector search | Owner: the assistant must act like a normal LLM and first find out what the question means. Questions of players are too vague for a search with the question itself |
+| 2027-01-01 | The plan is JSON in a form that the model server forces, not the tool format of the model | It works the same with each model, so Qwen and Gemma can be compared, and a small model cannot write a damaged plan |
 
 ## Measurements
 
@@ -186,6 +191,7 @@ States: open, fixed, watching.
 | 2026-12-31 | Size of the price log, random test data | One month: 32 MB in one file, 49 MB in small files. Joining a month: 3 s, 0.7 GB of memory | |
 | 2026-12-31 | First wiki check | 37,040 pages, 5,840 new or changed since 2026-11-10, 35 new names, 10 deleted. `pages.db`: 52 MB | |
 | 2026-12-31 | Wiki search, real pages | Correct page in the top 5: 42 of 42 and 59 of 60. Answer in the text: 45 of 45. The text has 11,000 characters on average, 20,000 at most | 38 of 42 |
+| 2027-01-01 | Search with one random typing error in the name | Fights: 117 of 121. Items and other pages: 292 of 300 | |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |

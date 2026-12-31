@@ -5,7 +5,7 @@ A Discord assistant for Old School RuneScape. It answers with facts from the OSR
 - Design: [`docs/PLAN.md`](docs/PLAN.md)
 - State, tasks and known problems: [`docs/TRACKER.md`](docs/TRACKER.md)
 
-**Now:** the bot runs and has one command, `/status`. It also saves the prices of all items each hour, in `Prices` in the data folder. Players can link their RuneScape account with `/register`. `/wiki search` finds the wiki pages for a question. It does not answer questions yet.
+**Now:** `/ask` answers questions in normal language. The language model decides itself what it must look up: wiki pages, your bank and gear, quests, boss kills, prices. Link your RuneScape account with `/register`, then the answers fit your account. Voice comes later.
 
 One container holds the full project: the Discord bot and the language model (llama.cpp). It also holds the price log. It also holds the data of linked accounts. It also holds an offline copy of the OSRS Wiki, with a check each Thursday. Later also speech. Only programs in the container can reach the language model. Other computers can reach only the upload server for account data (port 28443).
 
@@ -60,7 +60,7 @@ The installer starts a very small test VM for one moment, to prove that Unraid c
 
 ## If there is a problem
 
-Select the container icon on the Docker page, then **Logs**. Lines start with `[bot]`, `[model]`, `[prices]`, `[wiki]` or `[accounts]`.
+Select the container icon on the Docker page, then **Logs**. Lines start with `[bot]`, `[model]`, `[prices]`, `[wiki]`, `[accounts]` or `[assistant]`.
 
 | Message | Do this |
 |---|---|
@@ -80,6 +80,17 @@ Select the container icon on the Docker page, then **Logs**. Lines start with `[
 nvidia-smi -pm 1
 ```
 
+
+## Test the answers
+
+🟢 This only reads. It uses an invented player, so the output has no personal data. It takes about 5 minutes.
+
+```bash
+docker exec OSRS-Assistant assistant-check
+docker exec OSRS-Assistant assistant-check "best gear for zulrah, cheap"
+```
+
+For each question it shows what the model understood, what it looked up, the answer and the time.
 
 If one program stops, the container starts that program again. The other program continues.
 
