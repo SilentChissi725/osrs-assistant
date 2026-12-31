@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M0 is closed. M1 is next
-- **State:** account link and `/account kills` work on the server. Built and tested here: wiki copy with weekly check (`wiki-sync/wiki`), `/wiki status`, `/wiki update`
-- **Next step:** owner merges `wiki-copy` and updates the container. Check in the log that the start copy is good and how many pages changed. Then page processing and search. Open in M1: a friend links a PC, 7 days of prices with no missing hour. Do not ask the owner for a different voice test before M4
+- **State:** wiki copy on the server: the start copy was good (200 of 200 pages), 5,840 changed pages downloaded, 37,040 pages in total. The list of other names failed (issue 9), the correction is on the branch `wiki-names`
+- **Next step:** owner merges `wiki-names` and updates the container. The log must show "The wiki copy is up to date". Then he can delete `Wiki/start-copy`. Then page processing and search. Open in M1: a friend links a PC, 7 days of prices with no missing hour. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -72,7 +72,7 @@ Read this file at the start of each work session. Update it at the end of each w
 - [ ] Test with two players
 
 ### M2 Wiki copy
-- [ ] Check the start copy, then download only changed pages. Full download with resume as backup
+- [x] Check the start copy, then download only changed pages. Full download with resume as backup
 - [ ] Page processing and data tables
 - [ ] Weekly check, `/wiki update`. Built, 12 tests pass with a false wiki. Not proven on the server
 - [ ] Search
@@ -131,6 +131,7 @@ States: open, fixed, watching.
 | 6 | `error while loading shared libraries: libllama-server-impl.so` | Our container | 1 | Our error. The official image finds its libraries only from the folder `/app`, and we started it from a different folder. The image test accepted an error line as "started" | | Start the model in `/app`. The image test now runs the model server with `--version` and refuses library errors. It fails without the fix | fixed. Model ready on the server in 8 s |
 | 7 | `/status` shows "Something went wrong. The admin can see details in the bot log", and our log shows `Unknown interaction` | Discord | 1 | That text is not in our code and not in the code of the earlier bot. The owner's game bot uses the same bot token, also has `/status`, and answered first | | Our bot gets its own Discord application and token. No reset is necessary, because both programs belong to the owner. The log now explains this case | open |
 | 8 | The build of `main` fails at "Try the image", but the same code passed before | `tests/test_image.sh` | 1 | Our error. `docker logs` with `grep -q` and `pipefail`: the first match closes the pipe, docker fails, and the test says "absent". A check with `!` could pass although the bad text was there | | Read the full log first, then search. Shown with a false docker | watching |
+| 9 | `[wiki] The check stopped: the wiki refused the question (params)` after all pages were downloaded | Wiki copy | 1 | Our error. MediaWiki does not permit `generator=allpages` together with `redirects`. Our false wiki accepted it | | Use the lists `allpages` and `allredirects`, checked in the source of MediaWiki. The false wiki now refuses the old request too. The log shows the reason that the wiki gives | watching |
 
 ## Session notes
 
@@ -181,6 +182,7 @@ States: open, fixed, watching.
 | 2026-12-31 | Container on the server, version `3a5e486` | Model ready after 8 s. RTX 2000E: 7385 MiB used | |
 | 2026-12-31 | GPU hand-over on the server | Bot stopped at 01:18:21, VM started. VM stopped at 01:20:56, bot runs again at 01:20:59 | |
 | 2026-12-31 | Size of the price log, random test data | One month: 32 MB in one file, 49 MB in small files. Joining a month: 3 s, 0.7 GB of memory | |
+| 2026-12-31 | First wiki check | 37,040 pages, 5,840 new or changed since 2026-11-10, 35 new names, 10 deleted. `pages.db`: 52 MB | |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |

@@ -78,13 +78,29 @@ class FakeWiki:
                 result.append(page)
             more = start + self.split < len(ids)
             return {"query": {"pages": result}, **({"continue": {"rvcontinue": start + self.split, "continue": "||"}} if more else {"batchcomplete": True})}
-        redirects = p["gapfilterredir"] == "redirects"
-        items = sorted(self.names.items()) if redirects else sorted((v[0], id, v[1]) for id, v in self.pages.items())
-        items = [i for i in items if i[0] >= p.get("gapcontinue", "")]
+        if p.get("generator") == "allpages" and "redirects" in p:
+            # The real wiki refuses this: executeGenerator() in ApiQueryAllPages.php of MediaWiki.
+            return {"error": {"code": "params", "info": "Use gapfilterredir=nonredirects instead of redirects when using allpages as a generator."}}
+        ids = {name: 9000 + number for number, name in enumerate(sorted(self.names))}
+        if p.get("list") == "allredirects":
+            assert p["arprop"] == "ids|title|fragment|interwiki"
+            key, name = "arcontinue", "allredirects"
+            items = [(f"{to}|{ids[a]}", {"fromid": ids[a], "ns": 0, "title": to, **({"fragment": "Uses"} if a.endswith("1") else {})})
+                     for a, to in self.names.items()]
+            items += [("Page 0002|7", {"fromid": 7, "ns": 0, "title": "Page 0002"}),
+                      (f"Other|{ids.get('Name 005')}", {"fromid": ids.get("Name 005"), "ns": 0, "title": "Other", "interwiki": "rsw"})]
+        elif p.get("list") == "allpages":
+            assert p["apfilterredir"] == "redirects"
+            key, name = "apcontinue", "allpages"
+            items = [(a, {"pageid": id, "ns": 0, "title": a}) for a, id in ids.items()]
+        else:
+            assert p["gapfilterredir"] == "nonredirects" and p["prop"] == "info"
+            key, name = "gapcontinue", "pages"
+            items = [(v[0], {"pageid": id, "ns": 0, "title": v[0], "lastrevid": v[1], "length": 5}) for id, v in self.pages.items()]
+        items = [i for i in sorted(items, key=lambda i: i[0]) if i[0] >= p.get(key, "")]
         part, rest = items[:25], items[25:]
-        query = ({"redirects": [{"from": a, "to": b, **({"tofragment": "Uses"} if a.endswith("1") else {})} for a, b in part]} if redirects
-                 else {"pages": [{"pageid": id, "ns": 0, "title": title, "lastrevid": revision, "length": 5} for title, id, revision in part]})
-        return {"query": query, **({"continue": {"gapcontinue": rest[0][0], "continue": "gapcontinue||"}} if rest else {"batchcomplete": True})}
+        return {"query": {name: [i[1] for i in part]},
+                **({"continue": {key: rest[0][0], "continue": f"{key}||"}} if rest else {"batchcomplete": True})}
 
 
 class WikiTest(unittest.TestCase):
@@ -123,7 +139,8 @@ class WikiTest(unittest.TestCase):
         sync = self.sync()
         sync.check()
         self.same_as_wiki(sync)
-        self.assertEqual(sync.store.count("redirects"), 39)
+        names = {name: title for name, title in sync.store.db.execute("SELECT name, title FROM redirects")}
+        self.assertEqual(names, self.wiki.names)
         self.assertEqual(sync.store.db.execute("SELECT title, heading FROM redirects WHERE name = 'Name 011'").fetchone(), ("Page 0011", "Uses"))
         self.assertTrue(all(wait >= 1 for wait in self.waits), "a pause before each request")
         self.assertEqual(len(self.waits), len(self.wiki.requests))
@@ -220,6 +237,11 @@ class WikiTest(unittest.TestCase):
             self.wiki.answer = lambda _p, answer=answer: answer
             with self.assertRaises(WikiProblem):
                 self.sync().check()
+
+    def test_the_log_says_why_the_wiki_refused(self) -> None:
+        self.wiki.answer = lambda _p: {"error": {"code": "params", "info": "Use something else"}}
+        with self.assertRaisesRegex(WikiProblem, "params: Use something else"):
+            self.sync().check()
 
     def test_the_time_of_the_next_check(self) -> None:
         self.assertEqual(next_check(at("2026-12-31T04:59:00")), at("2026-12-31T05:00:00"))  # a Thursday
