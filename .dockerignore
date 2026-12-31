@@ -3,3 +3,5 @@
 !bot/package-lock.json
 !bot/tsconfig.json
 !bot/src
+!wiki-sync
+wiki-sync/**/__pycache__

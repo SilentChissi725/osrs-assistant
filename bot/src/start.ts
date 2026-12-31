@@ -1,10 +1,10 @@
 /** First program of the container. It checks the settings, prepares the data folder and starts the other programs. */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, statSync } from "node:fs";
+import { chownSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LOCAL_LLM_URL, readConfig } from "./config.js";
-import { botService, GID, modelService, UID } from "./services.js";
+import { botService, GID, modelService, PRICES, pricesService, UID } from "./services.js";
 import { Supervisor } from "./supervisor.js";
 
 const MODELS = "/data/Models";
@@ -31,4 +31,7 @@ if (result.config.llmUrl === LOCAL_LLM_URL) {
 } else {
   console.log("LLM_URL is set, so the model in this container does not start.");
 }
+mkdirSync(PRICES, { recursive: true });
+if (statSync(PRICES).uid !== UID) chownSync(PRICES, UID, GID);
+supervisor.start({ ...pricesService(process.env), ...user });
 supervisor.start({ ...botService(process.env, dirname(fileURLToPath(import.meta.url))), ...user });

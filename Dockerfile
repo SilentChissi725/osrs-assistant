@@ -11,9 +11,23 @@ COPY bot/src ./src
 # The image is not made if a test fails.
 RUN npm test && rm dist/*.test.js && npm prune --omit=dev
 
+# The same base as the final image, so that the Python libraries fit.
+FROM ${LLAMA_IMAGE} AS python
+USER 0:0
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/osrs/wiki-sync
+COPY wiki-sync/requirements.txt ./
+RUN pip3 install --no-cache-dir --only-binary=:all: --target /opt/osrs/python -r requirements.txt
+COPY wiki-sync ./
+RUN PYTHONPATH=/opt/osrs/python python3 -m unittest && rm -rf tests && find . -name __pycache__ -prune -exec rm -r {} +
+
 FROM ${LLAMA_IMAGE}
+USER 0:0
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 WORKDIR /opt/osrs
+COPY --from=python /opt/osrs/python ./python
+COPY --from=python /opt/osrs/wiki-sync ./wiki-sync
 COPY --from=build /build/package.json ./
 COPY --from=build /build/node_modules ./node_modules
 COPY --from=build /build/dist ./dist
@@ -26,7 +40,7 @@ ENV NODE_ENV=production \
 LABEL org.opencontainers.image.source=https://github.com/SilentChissi725/osrs-assistant \
       org.opencontainers.image.description="Discord assistant for Old School RuneScape, with its own language model"
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["node", "/opt/osrs/dist/healthcheck.js"]
-# start.js runs as root only to prepare /data. The model and the bot run as user 99:100.
+# start.js runs as root only to prepare /data. All other programs run as user 99:100.
 USER 0:0
 ENTRYPOINT ["node", "/opt/osrs/dist/start.js"]
 CMD []

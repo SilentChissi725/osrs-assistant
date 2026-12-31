@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { modelEnvironment, modelService } from "./services.js";
+import { modelEnvironment, modelService, pricesService } from "./services.js";
 import { FATAL_EXIT, Supervisor, type Service } from "./supervisor.js";
 
 const program = (name: string, code: string): Service => ({
@@ -73,4 +73,10 @@ test("the model gets its own settings but no Discord settings", () => {
   });
   assert.equal(modelService(env).cwd, "/app");
   assert.match(modelService(env).args.join(" "), /--host 127\.0\.0\.1/);
+});
+
+test("the price log gets the contact but no Discord settings", () => {
+  const names = Object.keys(pricesService({ DISCORD_TOKEN: "x", OWNER_ID: "x", WIKI_CONTACT: "me", PATH: "/bin" }).env);
+  assert.ok(names.includes("WIKI_CONTACT"));
+  assert.ok(!names.some((name) => /DISCORD|OWNER/.test(name)));
 });

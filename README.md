@@ -5,9 +5,9 @@ A Discord assistant for Old School RuneScape. It answers with facts from the OSR
 - Design: [`docs/PLAN.md`](docs/PLAN.md)
 - State, tasks and known problems: [`docs/TRACKER.md`](docs/TRACKER.md)
 
-**Now:** the bot runs and has one command, `/status`. It does not answer questions yet.
+**Now:** the bot runs and has one command, `/status`. It also saves the prices of all items each hour, in `Prices` in the data folder. It does not answer questions yet.
 
-One container holds the full project: the Discord bot and the language model (llama.cpp). Later also prices, wiki copy, player data and speech. Only programs in the container can reach the language model.
+One container holds the full project: the Discord bot and the language model (llama.cpp). It also holds the price log. Later also wiki copy, player data and speech. Only programs in the container can reach the language model.
 
 Risk marks: 🟢 only reads or shows data. 🟡 changes something that you can undo. 🔴 cannot be undone.
 
@@ -60,7 +60,7 @@ The installer starts a very small test VM for one moment, to prove that Unraid c
 
 ## If there is a problem
 
-Select the container icon on the Docker page, then **Logs**. Lines start with `[bot]` or `[model]`.
+Select the container icon on the Docker page, then **Logs**. Lines start with `[bot]`, `[model]` or `[prices]`.
 
 | Message | Do this |
 |---|---|
@@ -68,14 +68,15 @@ Select the container icon on the Docker page, then **Logs**. Lines start with `[
 | `[bot] Discord login failed` | Check the bot token |
 | `[bot] Could not set up the commands` | Check the server ID, and that the bot is in that server |
 | `[model] stopped` again and again | Read the `[model]` lines before it. If the GPU memory is full, stop other programs on the GPU or set **Context size** to `8192` |
+| `[prices] The price log cannot start` | Edit the container and fill in **Contact for the OSRS Wiki** |
 | `unknown device: GPU-...` at the start | Run `nvidia-smi -L`. If the ID is different, correct **GPU ID**. If it is the same, the driver could not start the card. Turn on persistence mode (see below) and start the container again |
 | `unknown runtime: nvidia` | Install the Nvidia Driver plugin, then restart Docker |
 | `not available` in the version column | Select **Check for Updates** again. If it stays, check that the package on GitHub is public |
 
-**Persistence mode** keeps the NVIDIA driver ready when no program uses the card. Without it, the start of the card can fail (`RmInitAdapter failed` in `dmesg`). It is off again after a restart of the server:
+**Persistence mode** keeps the NVIDIA driver ready when no program uses the card. Without it, the start of the card can fail (`RmInitAdapter failed` in `dmesg`). It is off again after a restart of the server, and after a virtual machine used the card. The script for the GPU hand-over turns it on again after a virtual machine. For a restart of the server, put this line at the end of `/boot/config/go`:
 
 ```bash
-nvidia-smi -i GPU-your-id -pm 1
+nvidia-smi -pm 1
 ```
 
 
@@ -85,6 +86,7 @@ If one program stops, the container starts that program again. The other program
 
 ```bash
 cd bot && npm ci && npm test
+cd ../wiki-sync && pip install -r requirements.txt && python3 -m unittest
 cd .. && bash tests/test_gpu_handover.sh
 docker build --build-arg APP_VERSION=local -t test-image . && bash tests/test_image.sh test-image
 ```

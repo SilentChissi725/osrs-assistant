@@ -17,10 +17,20 @@ check "no settings: stops and names both settings" '[ $code = 1 ] && [[ $out == 
 docker run -d --name "$NAME" "${ids[@]}" -e LLAMA_ARG_HF_REPO=osrs-test/does-not-exist "$IMAGE" >/dev/null
 wait_for "\[bot\] Discord login failed"; check "the bot starts and explains a wrong token" '[ $? = 0 ]'
 wait_for "\[model\] "
+# No contact here, so this test never sends a request to the wiki.
+wait_for "\[prices\] stopped. Correct the problem"; code=$?
+check "the price log asks for the contact and is not started again" '[ $code = 0 ] && docker logs "$NAME" 2>&1 | grep -q "Contact for the OSRS Wiki"'
+out="$(docker exec -u 99:100 -w /opt/osrs/wiki-sync -e PYTHONPATH=/opt/osrs/python "$NAME" python3 -c '
+from pathlib import Path
+from prices.store import Store
+store = Store(Path("/data/Prices"))
+store.add("hour", 1790812800, [(2, 1.5, 1, None, 0)])
+print("log", store.hours("hour"), Path("/etc/ssl/certs/ca-certificates.crt").exists(), Path("/data/Prices/status.json").exists())' 2>&1)"
+check "the price log can write and read as user 99:100" '[[ $out == "log {1790812800} True True" ]] || { echo "$out"; false; }'
 # An error message also starts with [model], so a line in the log is not sufficient.
 check "the model server finds its libraries" '! docker logs "$NAME" 2>&1 | grep -qE "shared librar|code 127|ENOENT|EACCES"'
-users="$(docker exec "$NAME" sh -c 'for p in /proc/[0-9]*; do tr "\0" " " <$p/cmdline 2>/dev/null | grep -qE "^(/app/llama-server|/usr/local/bin/node /opt/osrs/dist/main)" && sed -n "s/^Uid:\t\([0-9]*\).*/\1/p" $p/status; done; stat -c %u:%g /data/Models')"
-check "the model folder belongs to 99:100 and no program runs as root" '[[ $users == *"99:100"* ]] && ! grep -qx 0 <<<"$users"'
+users="$(docker exec "$NAME" sh -c 'for p in /proc/[0-9]*; do tr "\0" " " <$p/cmdline 2>/dev/null | grep -qE "^(/app/llama-server|/usr/local/bin/node /opt/osrs/dist/main)" && sed -n "s/^Uid:\t\([0-9]*\).*/\1/p" $p/status; done; stat -c %u:%g /data/Models /data/Prices')"
+check "the data folders belong to 99:100 and no program runs as root" '[ "$(grep -cx 99:100 <<<"$users")" = 2 ] && ! grep -qx 0 <<<"$users"'
 start=$SECONDS; docker stop -t 20 "$NAME" >/dev/null; took=$((SECONDS - start))
 check "stops cleanly (${took} s)" '[ $took -lt 12 ] && [ "$(docker inspect -f "{{.State.ExitCode}}" "$NAME")" = 0 ]'
 logs="$(docker logs "$NAME" 2>&1)"

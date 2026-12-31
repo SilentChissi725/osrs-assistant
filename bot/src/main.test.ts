@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { readConfig } from "./config.js";
 import { beat, isAlive } from "./heartbeat.js";
 import { llmState } from "./llm.js";
+import { priceStatus, priceText } from "./prices.js";
 import { statusText } from "./status.js";
 
 const good = { DISCORD_TOKEN: "secret-value", DISCORD_GUILD_ID: "1234567890123456789" };
@@ -42,7 +43,7 @@ test("reads the state of the language model", async () => {
 });
 
 test("the status tells the user what to do if the model is offline", () => {
-  const text = statusText("offline", "abc1234", new Date(5_000));
+  const text = statusText("offline", undefined, "abc1234", new Date(5_000));
   assert.match(text, /container log/);
   assert.match(text, /abc1234/);
   assert.match(text, /<t:5:R>/);
@@ -55,4 +56,14 @@ test("the health check fails when the bot was silent for 2 minutes", () => {
   assert.equal(isAlive(file), true);
   utimesSync(file, new Date(), new Date(Date.now() - 121_000));
   assert.equal(isAlive(file), false);
+});
+
+test("the status shows the age of the price log, and a problem", async () => {
+  const good = { checked: 0, newest_hour: 36_000, hours: 2184, missing: 0, problem: null };
+  const now = 36_000 + 2 * 3_600;
+  assert.equal(priceText(good, now), "✅ Prices: 2,184 hours in the log, newest <t:39600:R>");
+  assert.match(priceText({ ...good, missing: 1500 }, now), /^✅.*1,500 hours are not there yet$/);
+  assert.match(priceText(good, now + 3 * 3_600), /^⚠️/);
+  assert.match(priceText({ ...good, newest_hour: null, problem: "the field is empty" }, now), /^❌.*the field is empty$/);
+  assert.match(priceText(await priceStatus("/does/not/exist"), now), /^⏳/);
 });
