@@ -6,7 +6,7 @@ Read this file at the start of each work session. Update it at the end of each w
 
 - **Milestone:** M0 is closed. M1 is next
 - **State:** both models run on the RTX 2000E. The updater works on the server. Voice receive works with encryption: the owner says that the recording is clear. Reconnect is fixed, but not proven with Discord (issue 4)
-- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. The container is on the Unraid Docker page and the bot is online. Now: merge `fix-model-start`, build it again (on the server or by GitHub), check `/status`. Make persistence mode permanent. Make the package public when GitHub has published it. Then remove the old folders `app`, `keys`, `updater`, `VoiceTest` (the owner agrees; keep `Models`) and the deploy key on GitHub. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
+- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. The container is on the Unraid Docker page and the bot is online. The model is ready in version `3a5e486`, and the package on GitHub is public. `/status` is green. Now: merge `gpu-handover`, run its installer, then try one full turn with the "Windows 11" machine. Check the update button. Make persistence mode permanent (`/boot/config/go`). Then remove the old folders `app`, `keys`, `updater`, `VoiceTest` (the owner agrees; keep `Models`) and the deploy key on GitHub. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -31,7 +31,7 @@ Read this file at the start of each work session. Update it at the end of each w
 | Q7 | The repository was public on 2026-12-30. Did the owner want that? | M1 | Yes. Checked all versions of all files: no secrets, email addresses, IP addresses or Discord IDs |
 | Q4 | Where is the data on Unraid? | M0 | `/mnt/user/appdata/OSRS_Assistant`. Cache preferred, overflow to the array. "Exclusive access" is not possible with overflow, see risk R7 |
 | Q5 | Does the owner accept the backup wake method in risk R4, if it is necessary? | M4 | |
-| Q8 | The virtual machine "Windows 11" is set to use the RTX 2000E. Does the owner still need that? The bot and the machine cannot use the card at the same time | M0 | |
+| Q8 | The virtual machine "Windows 11" is set to use the RTX 2000E. Does the owner still need that? The bot and the machine cannot use the card at the same time | M0 | Owner wants the A2000 for the machine. **Not safe now:** the A2000 is in one IOMMU group with the SATA controller, both NVMe drives, a USB controller and the network card. The cards cannot change slots (one is dual slot). Answer: the machine keeps the RTX 2000E and takes turns with the bot. It is used rarely, for game streaming (Sunshine and Moonlight) |
 | Q6 | Does the existing bot already run a different program? | M0 | No. It was made for this project and is not used |
 
 ## Tasks
@@ -43,7 +43,10 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Update script works on the real server (`e6fe44b` to `99effb0`)
 - [x] Hourly timer for the update script: cancelled. Unraid makes the updates (D16)
 - [x] One Unraid container with the bot and the model. Tested here with the template code and update code of Unraid 7.1.4, and with a stand-in for llama.cpp
-- [ ] Container works on the real server, and the update button works
+- [x] Container works on the real server: `/status` is green
+- [ ] The update button works
+- [x] GPU hand-over between the bot and a VM. 16 tests pass with false programs
+- [ ] GPU hand-over works on the real server
 - [ ] Remove the old installation
 - [x] Docker Compose with the RTX 2000E selected by its GPU ID (configuration checked only)
 - [x] LLM check script
@@ -119,7 +122,7 @@ States: open, fixed, watching.
 | 3 | Containers cannot reach the LLM | llama.cpp | 0 (found in documents) | New versions use port 9931 as default | | Port 8080 is set in `bot/src/services.ts` | fixed |
 | 4 | "The operation was aborted" after `/osrs-voicetest reconnect` | Voice test bot | 1 | Our error. `disconnect()` in the discord.js library erases the channel ID, thus `rejoin()` asked for no channel | | Give the channel ID to `rejoin()`. Test in `bot/src/reconnect.test.ts` fails without the fix. The real bot must use the same function | watching. Not proven with Discord. Check in M4 |
 | 5 | `unknown device: GPU-...`, container does not start. `RmInitAdapter failed (0x22:0x51:884)` in `dmesg` | NVIDIA driver on the server | 1 | The driver stops the RTX 2000E when no program uses it. The next start of the card sometimes fails. Other Unraid users report the same code | | `nvidia-smi -i ID -pm 1` (persistence mode). Then the container started. Not permanent yet: make a User Script for the array start | watching |
-| 6 | `error while loading shared libraries: libllama-server-impl.so` | Our container | 1 | Our error. The official image finds its libraries only from the folder `/app`, and we started it from a different folder. The image test accepted an error line as "started" | | Start the model in `/app`. The image test now runs the model server with `--version` and refuses library errors. It fails without the fix | watching, until `/status` is green |
+| 6 | `error while loading shared libraries: libllama-server-impl.so` | Our container | 1 | Our error. The official image finds its libraries only from the folder `/app`, and we started it from a different folder. The image test accepted an error line as "started" | | Start the model in `/app`. The image test now runs the model server with `--version` and refuses library errors. It fails without the fix | fixed. Model ready on the server in 8 s |
 
 ## Session notes
 
@@ -144,6 +147,7 @@ States: open, fixed, watching.
 | 2026-12-30 | One Unraid container for the full project, with an update button. It replaces `update.sh` and Docker Compose | Owner's request. The owner accepts slower updates |
 | 2026-12-30 | The llama.cpp version is fixed in `Dockerfile`. Use the version that worked on the server | A normal update downloads only our small part, and a new llama.cpp cannot break the bot without a decision |
 | 2026-12-30 | The model listens on `127.0.0.1` in the container and gets no Discord settings | Nothing outside the container can reach it |
+| 2026-12-31 | The bot stops before a VM with its card starts, and starts again after it. A libvirt hook does this (`deploy/unraid/gpu-handover.sh`). If the card is not free, the VM does not start | Owner: take turns. An automatic stop prevents a server freeze. While the VM runs, the price log has a gap; it fills the missed hours later |
 | 2026-12-30 | Publish images in the Docker format, not as a single OCI manifest | Unraid 7.1.4 does not ask for single OCI manifests and then shows "not available" |
 
 ## Measurements
@@ -156,6 +160,7 @@ States: open, fixed, watching.
 | 2026-12-29 | LLM first check, 6 questions | Qwen: script 6 of 6, but 1 answer was wrong (ironman) and 2 had false or mixed facts. Gemma: 5 of 6, 1 wrong (ironman), no false extra facts | Real test is in M3 |
 | 2026-12-29 | LLM check again, with the effect of the account type in the prompt | Gemma: 6 of 6, all answers correct when read. Mean 2.9 s | |
 | 2026-12-29 | Voice receive, 1 speaker | 483 packets, 0 decode errors, 2 decryption failures (0.41%). Recording is clear | Less than 1% bad |
+| 2026-12-31 | Container on the server, version `3a5e486` | Model ready after 8 s. RTX 2000E: 7385 MiB used | |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |

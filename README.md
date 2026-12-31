@@ -43,6 +43,21 @@ Go back to an older version: edit the container and replace `latest` in **Reposi
 
 The model server has a fixed version in `Dockerfile` (`LLAMA_IMAGE`). A normal update thus downloads only our small part.
 
+## Share the GPU with a virtual machine
+
+The bot and a virtual machine (VM) cannot use one card at the same time. Without protection, the start of the VM can freeze the server. This script makes them take turns: 🟡
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/SilentChissi725/osrs-assistant/main/deploy/unraid/install-gpu-handover.sh -o /tmp/osrs-gpu.sh
+bash /tmp/osrs-gpu.sh
+```
+
+- Before a VM with this card starts, the bot stops. If the card does not become free, the VM does not start, and Unraid shows the reason.
+- After the VM stops, the bot starts again, if it was running before.
+- VMs that do not use this card change nothing.
+
+The installer starts a very small test VM for one moment, to prove that Unraid calls the script. The log is `/var/log/osrs-gpu-handover.log`. Run the installer again if you move the card to a different slot. Remove it with `bash /tmp/osrs-gpu.sh --remove`.
+
 ## If there is a problem
 
 Select the container icon on the Docker page, then **Logs**. Lines start with `[bot]` or `[model]`.
@@ -63,7 +78,6 @@ Select the container icon on the Docker page, then **Logs**. Lines start with `[
 nvidia-smi -i GPU-your-id -pm 1
 ```
 
-Do not start a virtual machine that uses the same GPU while the container runs. The server can freeze.
 
 If one program stops, the container starts that program again. The other program continues.
 
@@ -71,5 +85,6 @@ If one program stops, the container starts that program again. The other program
 
 ```bash
 cd bot && npm ci && npm test
+cd .. && bash tests/test_gpu_handover.sh
 docker build --build-arg APP_VERSION=local -t test-image . && bash tests/test_image.sh test-image
 ```
