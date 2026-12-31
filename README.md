@@ -66,6 +66,7 @@ Select the container icon on the Docker page, then **Logs**. Lines start with `[
 |---|---|
 | `The container cannot start` | Edit the container and correct the fields in the list |
 | `[bot] Discord login failed` | Check the bot token |
+| `[bot] /status failed: Unknown interaction`, and Discord shows an answer that is not ours | A second program uses the same bot token. Reset the token in the [Developer Portal](https://discord.com/developers/applications) and put the new one in the container |
 | `[bot] Could not set up the commands` | Check the server ID, and that the bot is in that server |
 | `[model] stopped` again and again | Read the `[model]` lines before it. If the GPU memory is full, stop other programs on the GPU or set **Context size** to `8192` |
 | `[prices] The price log cannot start` | Edit the container and fill in **Contact for the OSRS Wiki** |

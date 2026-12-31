@@ -3,6 +3,7 @@ import { readConfig } from "./config.js";
 import { beat, HEARTBEAT_MS } from "./heartbeat.js";
 import { llmState, type LlmState } from "./llm.js";
 import { priceStatus } from "./prices.js";
+import { answerProblem } from "./problems.js";
 import { statusText } from "./status.js";
 import { FATAL_EXIT } from "./supervisor.js";
 
@@ -59,7 +60,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     await interaction.editReply(statusText(await llmState(config.llmUrl), await priceStatus(), config.version, startedAt));
   } catch (error) {
-    console.error(`/status failed: ${(error as Error).message}`);
+    console.error(answerProblem("status", error));
   }
 });
 client.on(Events.Error, (error) => console.error(`Discord error: ${error.message}`));

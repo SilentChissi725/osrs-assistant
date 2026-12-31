@@ -9,6 +9,7 @@ import { readConfig } from "./config.js";
 import { beat, isAlive } from "./heartbeat.js";
 import { llmState } from "./llm.js";
 import { priceStatus, priceText } from "./prices.js";
+import { answerProblem } from "./problems.js";
 import { statusText } from "./status.js";
 
 const good = { DISCORD_TOKEN: "secret-value", DISCORD_GUILD_ID: "1234567890123456789" };
@@ -66,4 +67,10 @@ test("the status shows the age of the price log, and a problem", async () => {
   assert.match(priceText(good, now + 3 * 3_600), /^⚠️/);
   assert.match(priceText({ ...good, newest_hour: null, problem: "the field is empty" }, now), /^❌.*the field is empty$/);
   assert.match(priceText(await priceStatus("/does/not/exist"), now), /^⏳/);
+});
+
+test("the log explains a command that a second program answered", () => {
+  const taken = Object.assign(new Error("Unknown interaction"), { code: 10062 });
+  assert.match(answerProblem("status", taken), /^\/status failed: Unknown interaction\. .*same bot token/);
+  assert.equal(answerProblem("status", new Error("no internet")), "/status failed: no internet");
 });
