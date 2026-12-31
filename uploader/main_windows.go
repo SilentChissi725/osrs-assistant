@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -17,7 +18,6 @@ import (
 var iconPNG []byte
 
 const (
-	title  = "OSRS Assistant"
 	runKey = `Software\Microsoft\Windows\CurrentVersion\Run`
 
 	wmDestroy, wmCommand, wmLeftUp, wmRightUp = 0x0002, 0x0111, 0x0202, 0x0205
@@ -201,8 +201,10 @@ func (t *tray) menu() {
 	menu, _, _ := createPopupMenu.Call()
 	defer destroyMenu.Call(menu)
 	add := func(flags, id uintptr, label string) { appendMenu.Call(menu, flags, id, pointer(text(label))) }
-	add(0x2, 0, status) // grey: only information
-	add(0x800, 0, "")   // line
+	for _, line := range strings.Split(status, "\n") {
+		add(0x2, 0, line) // grey: only information
+	}
+	add(0x800, 0, "") // line
 	add(0, menuLink, "Link with the text I copied in Discord")
 	checked := uintptr(0)
 	if startsWithWindows() {

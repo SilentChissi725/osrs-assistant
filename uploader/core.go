@@ -25,6 +25,7 @@ import (
 )
 
 const (
+	title       = "OSRS Assistant"
 	checkEvery  = time.Minute
 	betweenSend = 11 * time.Second // the server accepts one upload in 10 seconds
 	longestWait = 15 * time.Minute
@@ -41,6 +42,8 @@ type Settings struct {
 	Fingerprint string            `json:"fingerprint"`
 	Token       string            `json:"token"`
 	Sent        map[string]string `json:"sent"`
+	LastName    string            `json:"last_name"` // the last account that the server received
+	LastTime    time.Time         `json:"last_time"`
 }
 
 type link struct {
@@ -370,26 +373,43 @@ func (u *Uploader) Check(ctx context.Context) error {
 		u.mutex.Lock()
 		if u.settings.Token == settings.Token {
 			u.settings.Sent[name] = hash
+			u.settings.LastName = strings.TrimSuffix(name, filepath.Ext(name))
+			u.settings.LastTime = time.Now()
 			err = u.save()
 		}
 		u.mutex.Unlock()
 		if err != nil {
 			problem = "Cannot write the settings file"
 		}
-		u.Say("Linked. " + strings.TrimSuffix(name, filepath.Ext(name)) + " sent at " + time.Now().Format("15:04"))
+		u.Say(u.lastSent(time.Now()))
 	}
 	if sent == 0 {
 		if err := call(ctx, client, http.MethodGet, server, "/v1/health", settings.Token, nil, nil); err != nil {
 			return u.failed(settings.Token, err)
 		}
 		if len(names) > 0 {
-			u.Say("Linked. No change at " + time.Now().Format("15:04"))
+			now := time.Now()
+			u.Say(u.lastSent(now) + "\nNo change, checked " + now.Format("15:04"))
 		}
 	}
 	if problem != "" {
 		u.Say(problem)
 	}
 	return nil
+}
+
+// lastSent says what the server received last, also after a new start of the program.
+func (u *Uploader) lastSent(now time.Time) string {
+	u.mutex.Lock()
+	defer u.mutex.Unlock()
+	if u.settings.LastName == "" {
+		return "Linked. Nothing sent yet"
+	}
+	when, form := u.settings.LastTime.In(now.Location()), "15:04"
+	if when.Format(time.DateOnly) != now.Format(time.DateOnly) {
+		form = "2 Jan 15:04"
+	}
+	return "Last sent: " + u.settings.LastName + ", " + when.Format(form)
 }
 
 // failed forgets the link if the server does not know this PC any more, for example after /account unlink.
@@ -417,7 +437,7 @@ func (u *Uploader) Run(ctx context.Context, wake <-chan struct{}) {
 	wait := checkEvery
 	for ctx.Err() == nil {
 		if err := u.Check(ctx); err != nil {
-			u.Say("Offline: " + err.Error())
+			u.Say(u.lastSent(time.Now()) + "\nOffline: " + err.Error())
 			wait = min(wait*2, longestWait)
 		} else {
 			wait = checkEvery

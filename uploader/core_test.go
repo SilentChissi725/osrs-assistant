@@ -241,6 +241,36 @@ func TestFindsThePort(t *testing.T) {
 	}
 }
 
+func TestShowsTheLastExport(t *testing.T) {
+	s, u := start(t), uploader(t)
+	if err := u.Link(context.Background(), s.text("")); err != nil {
+		t.Fatal(err)
+	}
+	if text := u.lastSent(time.Now()); text != "Linked. Nothing sent yet" {
+		t.Error(text)
+	}
+	u.write(t, "Tester One.json", `{"rsn":"Tester One"}`, 0)
+	check(t, u)
+	if !strings.HasPrefix(u.last, "Last sent: Tester One, ") || strings.Contains(u.last, "No change") {
+		t.Error(u.last)
+	}
+	again := NewUploader(u.Folder, u.File, u.Say)
+	again.settings.LastTime = time.Date(2026, 12, 31, 16, 5, 0, 0, time.Local)
+	again.Check(context.Background())
+	if !strings.HasPrefix(u.last, "Last sent: Tester One, ") || !strings.Contains(u.last, "\nNo change, checked ") {
+		t.Error("a new start must know the last export", u.last)
+	}
+	if text := again.lastSent(time.Date(2026, 12, 31, 20, 0, 0, 0, time.Local)); text != "Last sent: Tester One, 16:05" {
+		t.Error(text)
+	}
+	if text := again.lastSent(time.Date(2027, 1, 2, 9, 0, 0, 0, time.Local)); text != "Last sent: Tester One, 31 Dec 16:05" {
+		t.Error(text)
+	}
+	if longest := len(title) + 1 + len("Last sent: Twelve Chars, 31 Dec 16:05\nNo change, checked 16:05"); longest > 127 {
+		t.Error("too long for the text of a Windows icon", longest)
+	}
+}
+
 // Asks real DNS, to prove that the lookup works on Windows. No internet: skip.
 func TestRealLookup(t *testing.T) {
 	if _, err := net.LookupHost("example.com"); err != nil {
