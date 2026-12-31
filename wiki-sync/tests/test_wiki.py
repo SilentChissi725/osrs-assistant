@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs
 
+from search.query import Search
 from wiki.api import WikiApi, WikiProblem
 from wiki.store import Store
 from wiki.sync import WikiSync, next_check
@@ -147,6 +148,25 @@ class WikiTest(unittest.TestCase):
         self.wiki.requests.clear()
         sync.check()
         self.assertEqual(self.downloads(), 0)
+
+    def test_builds_the_search_only_after_a_change(self) -> None:
+        sync = self.sync()
+        sync.build_search()
+        target = self.folder / "search.db"
+        self.assertFalse(target.exists(), "no search before the first complete check")
+        sync.check()
+        sync.build_search()
+        first = target.stat().st_mtime_ns
+        self.sync().build_search()
+        self.assertEqual(target.stat().st_mtime_ns, first, "a new start does not build it again")
+        self.wiki.edit(5, "Now with a [[dragon]]")
+        self.now += 60
+        sync.check()
+        sync.build_search()
+        self.assertNotEqual(target.stat().st_mtime_ns, first)
+        search = Search(target)
+        self.addCleanup(search.close)
+        self.assertEqual(search.find("dragon")[0].title, "Page 0005")
 
     def test_downloads_only_what_changed(self) -> None:
         sync = self.sync()

@@ -1,0 +1,257 @@
+"""Finds the parts of the wiki copy that answer a question.
+
+1. Find names of pages in the question. The wiki has 220,000 other names, with nicknames and typing errors.
+2. Find what the player wants: a fight, a quest, money, training. Then the guide is better than the page itself.
+3. Search the words in all pages, and put the results of the three steps together.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import sqlite3
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from .index import key
+
+
+class Hit(NamedTuple):
+    title: str
+    heading: str
+    text: str
+    score: float
+    kind: str
+
+    @property
+    def link(self) -> str:
+        return "https://oldschool.runescape.wiki/w/" + self.title.replace(" ", "_").replace("?", "%3F")
+
+
+# Short words of players, and the word that the wiki uses.
+SAME = {"hp": "hitpoints", "spec": "special", "gear": "equipment", "setup": "equipment", "req": "requirements", "reqs": "requirements", "kc": "kill",
+        "def": "defence", "str": "strength", "att": "attack", "atk": "attack", "mage": "magic", "pray": "prayer", "tele": "teleport", "lvl": "level",
+        "weak": "weakness", "beat": "strategy", "craft": "creation", "wear": "requires", "wield": "requires", "level": "requires"}
+# What the player wants, and the headings that have it.
+HEADINGS = {
+    "gear": (r"gear|set ?ups?|equipment|weapons?|armou?r|wear|bring", r"equipment|setup|gear|inventory"),
+    "steps": (r"first step|steps?|walkthrough|start", r"walkthrough|start|details"),
+    "needs": (r"requirements?|reqs?|need|required|items", r"details|requirement|start"),
+    "special": (r"spec(?:ial)?(?: attack)?", r"special attack"),
+    "stats": (r"stats?|bonus|stab|slash|crush", r"combat stats|bonuses"),
+    "make": (r"make|create|craft|brew|build", r"creation|making|recipe"),
+    "source": (r"where|drops?|dropped|get|buy|sells?|obtain|drop rate", r"item sources|obtaining|location|getting|acquisition"),
+    "fight": (r"kill|fight|beat|defeat|survive|deal with|strategy|ghosts|attack", r"strategy|fight|overview|mechanic|attack|phase"),
+    "place": (r"where is|where are|get to|go to|location", r"location|getting there|transport|travel|access"),
+}
+
+
+def stem(word: str) -> str:
+    return re.sub(r"(?<=\w{3})(ies|ing|ed|es|s)$", "", SAME.get(word, word))
+
+
+# Words that say nothing about the subject.
+EMPTY = set(
+    "a an the is are was be been am do does did how what where when which who whom why can could should would will shall may might must i me my "
+    "you your we it its he she they them this that these those to of in on at for from with without by and or but if then than as so not no yes "
+    "get got give gives need needs want have has had use used using bring go going make made there here about into out up down off over any some "
+    "much many more most best better good bad great please tell show find way ways thing things work works 2 u ur osrs runescape game player "
+    "worth right now currently still just also too very really s t re ve ll d m after before start first step between vs versus".split()
+)
+# These are names of pages too, but in a question they are normal words.
+COMMON = set(
+    "gear setup weapon armour armor stats stat level levels money profit kill kills killing fight boss bosses drop drops rate rates item items "
+    "requirements requirement quest quests train training guide strategy strategies xp experience hp hitpoints attack defence strength magic ranged "
+    "melee prayer spec special bonus head reward rewards task tasks hard easy medium elite cheap fast fastest slow quick hour per each cost price buy sell "
+    "shop teleport cape cloak set weak weakness points point unlock change steps step mid low high early late account method methods activity stab slash crush "
+    "food inventory ghosts ice attacks runes rune iron steel gold cave dungeon cook fish mine run walk talk talking survive deal deals switch kc hits hit max "
+    "main skill skills combat players monster monsters npc area map location place near closest repair cure catch beat code works stack protect ironman".split()
+)
+WANT = {
+    "strategy": r"gear|set ?ups?|kill|fight|surviv\w*|strateg\w*|beat|defeat|weapons? for|for (?:the )?\w+$|inventor\w+|equipment|tactics?|solo|attack pattern|mechanics?|ghosts|switch|bring|safe ?spot|do the|guide|deal with|best .* (?:at|for|against)",
+    "quick guide": r"quest|steps?|walkthrough|items? (?:do i |i )?need|required items|talking to|quick guide|guide|start|requirements|bring|bosses in|puzzle|gear",
+    "money": r"money|gp|profit|gold per|per hour|money ?mak\w+|rich",
+    "training": r"train\w*|level(?:l?ing)?(?: up)?|fastest|99|xp|exp|experience",
+    "source": r"where (?:do|can|to|could)|drops? (?:the|a|from)|what drops|who drops|who sells|buy|how (?:do i|to|can i) (?:get|obtain)|obtain|drop rate|source",
+}
+SKILLS = {"attack", "strength", "defence", "ranged", "prayer", "magic", "runecraft", "runecrafting", "construction", "hitpoints", "agility",
+          "herblore", "thieving", "crafting", "fletching", "slayer", "hunter", "mining", "smithing", "fishing", "cooking", "firemaking",
+          "woodcutting", "farming", "sailing", "melee"}
+KIND = {"old": 0.25, "list": 0.1, "table": 0.6, "scenery": 0.6, "npc": 0.85}
+
+
+class Search:
+    """Reads search.db. The wiki program replaces that file as a whole, thus use fresh() before each question."""
+
+    def __init__(self, path: Path) -> None:
+        self.db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+        self.pages = {id: (title, kind, links) for id, title, kind, links in self.db.execute("SELECT * FROM pages")}
+        self.ids = {title: id for id, (title, _, _) in self.pages.items()}
+
+    def names(self, question: str, normal_words: bool = False) -> dict[int, float]:
+        """Pages that the question names, with a weight. Longer names win: "dragon claws" is not "dragon".
+
+        `normal_words`: also use a word such as "runes" as a name. Only if the question has no better name.
+        """
+        words = key(question).split()
+        found: list[tuple[int, int, float, int]] = []
+        for start in range(len(words)):
+            for end in range(min(len(words), start + 7), start, -1):
+                group = words[start:end]
+                if all(w in EMPTY for w in group) or (len(group) == 1 and ((group[0] in COMMON and not normal_words) or len(group[0]) < 3)):
+                    continue
+                if group[0] in EMPTY - {"the"} or group[-1] in EMPTY:
+                    continue
+                text = " ".join(group)
+                rows = self.db.execute("SELECT page, max(own) FROM names WHERE name IN (?, ?) GROUP BY page", (text, text.rstrip("s") if len(text) > 4 else text)).fetchall()
+                for page, own in rows:
+                    weight = sum(0.3 if (w in COMMON or w in EMPTY) and not normal_words else 1 for w in group)
+                    if len(group) > 1:
+                        weight = max(weight, 1.2)  # two normal words together can be a name: "buy runes"
+                    found.append((start, end, weight * (1.15 if own else 1), page))
+        result: dict[int, float] = {}
+        taken: set[int] = set()
+        for start, end, weight, page in sorted(found, key=lambda f: (-(f[1] - f[0]), -f[2])):
+            if taken & set(range(start, end)) and page not in result:
+                if any(set(range(start, end)) <= set(range(s, e)) and (s, e) != (start, end) for s, e, _, _ in found):
+                    continue
+            taken |= set(range(start, end))
+            title, kind, _ = self.pages[page]
+            result[page] = max(result.get(page, 0), weight * KIND.get(kind, 1))
+        return result
+
+    def _related(self, page: int, want: set[str]) -> dict[str, float]:
+        """The guide pages of a subject, if the player wants a guide."""
+        title = self.pages[page][0]
+        base = title.split("/")[0]
+        result: dict[str, float] = {}
+        if "strategy" in want:
+            result[f"{base}/Strategies"] = 1.5
+        if "quick guide" in want:
+            result[f"{base}/Quick guide"] = 1.4
+        if "training" in want:
+            for prefix in ("Pay-to-play ", ""):
+                result[f"{prefix}{base} training"] = 1.5
+        return {name: weight for name, weight in result.items() if name in self.ids}
+
+    def find(self, question: str, limit: int = 5, for_each_page: int = 3) -> list[Hit]:
+        low = " " + " ".join(re.sub(r"[?!.,]", " ", question.lower()).split())
+        want = {name for name, words in WANT.items() if re.search(rf"\b(?:{words})\b", low)}
+        named = self.names(question) or self.names(question, normal_words=True)
+        boost: dict[int, float] = {}
+        for page, weight in named.items():
+            boost[page] = max(boost.get(page, 0), weight)
+            for title, factor in self._related(page, want).items():
+                boost[self.ids[title]] = max(boost.get(self.ids[title], 0), weight * factor)
+        words = [w for w in key(question).split() if w not in EMPTY]
+        for skill in SKILLS & set(words):
+            if "training" in want:
+                name = "Runecraft" if skill == "runecrafting" else skill.capitalize()
+                for prefix in ("Pay-to-play ", ""):
+                    if f"{prefix}{name} training" in self.ids:
+                        boost[self.ids[f"{prefix}{name} training"]] = 2.0
+        if "money" in want:
+            guides = [id for id, (_, kind, _) in self.pages.items() if kind == "money"]
+            subjects = [self.pages[page][0].lower().split("/")[0] for page in named]
+            for id in guides:
+                title = self.pages[id][0].lower()
+                if any(s in title for s in subjects):
+                    boost[id] = max(boost.get(id, 0), 3.0)
+            if "Money making guide" in self.ids:
+                main = self.ids["Money making guide"]
+                boost[main] = max(boost.get(main, 0), 1.0 if subjects else 2.0)
+
+        scores: dict[int, float] = {}
+        if words:
+            query = " OR ".join('"' + w.replace('"', "") + '"' for w in dict.fromkeys(words))
+            rows = self.db.execute(
+                "SELECT w.rowid, p.page, bm25(words, 6.0, 3.0, 1.0) FROM words w JOIN parts p ON p.id = w.rowid "
+                "WHERE words MATCH ? ORDER BY 3 LIMIT 400", (query,)).fetchall()
+            for part, _, rank in rows:
+                scores[part] = -rank
+        for page in boost:
+            missing = self.db.execute("SELECT id FROM parts WHERE page = ?", (page,)).fetchall()
+            for (part,) in missing:
+                scores.setdefault(part, 0.0)
+        top = max(scores.values(), default=0) or 1.0
+
+        by_page: dict[int, list[tuple[float, int]]] = {}
+        details = self._details(list(scores))
+        for part, value in scores.items():
+            page, heading, _ = details[part]
+            title, kind, links = self.pages[page]
+            score = value / top
+            if "source" in want and heading == "Item sources" and page in named:
+                score += 0.6
+            by_page.setdefault(page, []).append((score, part))
+        ranked = []
+        for page, parts in by_page.items():
+            parts.sort(reverse=True)
+            _, kind, links = self.pages[page]
+            score = (parts[0][0] + boost.get(page, 0)) * KIND.get(kind, 1) * (1 + 0.02 * math.log1p(links))
+            ranked.append((score, page, parts))
+        ranked.sort(key=lambda r: r[0], reverse=True)
+        hits = []
+        for score, page, parts in ranked[:limit]:
+            title, kind, _ = self.pages[page]
+            room = max(1, for_each_page - (score < ranked[0][0] / 2))
+            hits += [Hit(title, heading, text, round(score, 2), kind) for heading, text in self._best_parts(page, question, low)[:room]]
+        return hits
+
+    def _best_parts(self, page: int, question: str, low: str) -> list[tuple[str, str]]:
+        """The parts of a page that say most about the question. The name of the page does not count: it is in all parts."""
+        parts = self.db.execute("SELECT heading, text FROM parts WHERE page = ? ORDER BY id", (page,)).fetchall()
+        title = {stem(w) for w in key(self.pages[page][0]).split()}
+        asked = {stem(w) for w in key(question).split() if w not in EMPTY} - title
+        bags = [(set(map(stem, key(heading).split())), [stem(w) for w in key(text).split()]) for heading, text in parts]
+        wanted = [headings for words, headings in HEADINGS.values() if re.search(rf"\b(?:{words})\b", low)]
+        result = []
+        for number, ((heading, text), (head, body)) in enumerate(zip(parts, bags)):
+            value = 0.7 if number == 0 else 0.0
+            for word in asked:
+                have = sum(word in h or word in b for h, b in bags)
+                if have and (word in head or word in body):
+                    value += math.log(1 + len(parts) / have) * (1.5 * (word in head) + min(body.count(word), 3) / 3 + 0.4)
+            value += sum(1.6 for headings in wanted if re.search(headings, heading, re.I))
+            if "Recommended equipment" in text and any("equipment" in h for h in wanted):
+                value += 3
+            value *= min(1, 0.4 + len(text) / 300)  # a very short part says little
+            result.append((value - number * 0.002, heading, text))
+        result.sort(key=lambda p: -p[0])
+        return [(heading, text) for _, heading, text in result]
+
+    def _details(self, parts: list[int]) -> dict[int, tuple[int, str, str]]:
+        result: dict[int, tuple[int, str, str]] = {}
+        for start in range(0, len(parts), 500):
+            group = parts[start:start + 500]
+            marks = ",".join("?" * len(group))
+            for id, page, heading, text in self.db.execute(f"SELECT id, page, heading, text FROM parts WHERE id IN ({marks})", group):
+                result[id] = (page, heading, text)
+        return result
+
+    def close(self) -> None:
+        self.db.close()
+
+    def facts(self) -> dict[str, Any]:
+        return dict(self.db.execute("SELECT name, value FROM facts"))
+
+
+class Box:
+    """Gives the search, and opens it again after the wiki program made a new file."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.search: Search | None = None
+        self.file: tuple[int, int] | None = None
+
+    def fresh(self) -> Search | None:
+        try:
+            state = self.path.stat()
+        except FileNotFoundError:
+            return None
+        if self.search is None or self.file != (state.st_ino, state.st_mtime_ns):
+            old, self.search = self.search, Search(self.path)
+            self.file = (state.st_ino, state.st_mtime_ns)
+            if old:
+                old.close()
+        return self.search

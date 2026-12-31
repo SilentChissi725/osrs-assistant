@@ -11,7 +11,7 @@ mkdir "$work/plugin"
 sed 's/"ExampleAccount"/"Tester One"/' tests/samples/account-example.json > "$work/plugin/Tester One.json"
 
 run_server() {
-  (cd api && ACCOUNTS_FOLDER="$work/Accounts" PUBLIC_ADDRESS=127.0.0.1:18443 PUBLIC_PORT=18443 PRIVATE_PORT=18090 \
+  (cd api && PYTHONPATH=../wiki-sync ACCOUNTS_FOLDER="$work/Accounts" PUBLIC_ADDRESS=127.0.0.1:18443 PUBLIC_PORT=18443 PRIVATE_PORT=18090 \
     exec "$PYTHON" -m accounts) >"$work/log" 2>&1 &
   server=$!
   for _ in $(seq 50); do curl -s -o /dev/null "http://127.0.0.1:18090/accounts?discord=1" && return; sleep 0.2; done

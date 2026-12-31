@@ -13,6 +13,8 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from accounts import hiscores
 from accounts.store import Accounts, Refused
+from search.query import Hit
+
 from accounts.web import MAX_DATA, address_problem, certificate, private_app, public_app
 
 HISCORES = (Path(__file__).parents[2] / "tests/samples/hiscores-example.json").read_text("utf-8")
@@ -188,6 +190,28 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
             answer = await client.post("/register", json={"discord": "1"})
             self.assertEqual(answer.status, 503)
             self.assertIn(reason, (await answer.json())["error"])
+
+    async def test_the_wiki_search(self):
+        class Wiki:
+            search = None
+
+            def fresh(self):
+                return self.search
+
+            def find(self, question):
+                self.question = question
+                return [Hit("Kree'arra", "Drops", "text", 1.0, "monster")]
+
+        wiki = Wiki()
+        client = TestClient(TestServer(private_app(self.store, "", "", wiki=wiki)))
+        await client.start_server()
+        self.addAsyncCleanup(client.close)
+        self.assertEqual((await client.get("/search", params={"question": "x"})).status, 503)
+        wiki.search = wiki
+        answer = await (await client.get("/search", params={"question": "x" * 900})).json()
+        self.assertEqual(answer, [{"title": "Kree'arra", "heading": "Drops", "text": "text", "link": "https://oldschool.runescape.wiki/w/Kree'arra"}])
+        self.assertEqual(len(wiki.question), 300)
+        self.assertEqual((await self.public.get("/search", params={"question": "x"})).status, 404)
 
     async def test_only_three_public_routes(self):
         for path in ("/accounts?discord=1", "/register", "/use", "/unlink", "/"):

@@ -203,7 +203,7 @@ Run on Thursday at 05:00 UTC. The game update is on Wednesday, thus editors have
 2. If the list is much smaller than our copy, stop. Change nothing.
 3. Delete pages that are not in the list. Give pages their new names.
 4. Download only pages with a different revision number, in groups of 50. Save each group in one step. If the check stops, the next check continues there.
-5. Request the list of redirects. Store them as other names of the pages.
+5. Request the lists of redirects (about 900 requests). Store them as other names of the pages.
 6. If something fails, try again after 1 hour. The old data stays.
 
 This replaces the list of recent changes and the monthly comparison: it is one method, and it misses nothing.
@@ -220,7 +220,8 @@ This replaces the list of recent changes and the monthly comparison: it is one m
 - Some item pages have the same item ID. Keep each page. Do not stop the build.
 - Never cut the end off a long table. Divide it between rows, and repeat the header row in each part. The earlier bot cut long tables and lost data.
 - For "how do I kill X" and "what gear for X", search the strategy pages first. For quest steps, search the quick guides first. Without this rule, the earlier bot found the general page and not the guide.
-- If we use the bge-m3 search model: use CLS pooling and a batch size of 2048. Other settings gave bad results or errors.
+- The search uses names and words, no AI model (measured on 2026-12-31: 42 of 42, 59 of 60 and 45 of 45 questions, 60 ms, no GPU memory). The 222,787 other names of the wiki include nicknames and typing errors. If a later test shows that this is not sufficient, add a search model. For bge-m3: use CLS pooling and a batch size of 2048.
+- `search.db` has all parts of the pages. The wiki program builds it in 30 s after each check and replaces the file in one step.
 - Known limit: some page content comes from wiki templates and does not show in the wikitext. Put each gap in `TRACKER.md`.
 
 ### Images

@@ -29,6 +29,6 @@ export function priceText(status: PriceStatus | undefined, now = Date.now() / 10
   const hours = status.hours.toLocaleString("en-US");
   // `newest_hour` is the start of that hour. The prices are complete at its end.
   const text = `Prices: ${hours} hours in the log, newest <t:${status.newest_hour + HOUR}:R>`;
-  const missing = status.missing > 0 ? `. ${status.missing.toLocaleString("en-US")} hours are not there yet` : "";
+  const missing = status.missing > 0 ? `. ${status.missing.toLocaleString("en-US")} ${status.missing === 1 ? "hour is" : "hours are"} not there yet` : "";
   return `${now - status.newest_hour > OLD ? "⚠️" : "✅"} ${text}${missing}${problem}`;
 }

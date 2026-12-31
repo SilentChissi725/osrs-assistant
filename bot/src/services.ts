@@ -71,7 +71,8 @@ export function accountsService(env: NodeJS.ProcessEnv): Service {
     env: {
       PATH: env.PATH,
       HOME: "/tmp",
-      PYTHONPATH: "/opt/osrs/python",
+      PYTHONPATH: "/opt/osrs/python:/opt/osrs/wiki-sync", // the wiki search is in wiki-sync/search
+      WIKI_FOLDER: WIKI,
       PUBLIC_ADDRESS: env.PUBLIC_ADDRESS,
       ACCOUNTS_FOLDER: ACCOUNTS,
     },

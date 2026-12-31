@@ -1,0 +1,47 @@
+# The text that the search gives to the language model must contain the answer. `answer` is a pattern.
+# Facts from the wiki copy of 2026-12-31. If the game changes, change the answer.
+- {question: "How many hitpoints does Vorkath have?", answer: "hitpoints[^\n]*: 750"}
+- {question: "How many hitpoints does Cerberus have?", answer: "hitpoints: 600"}
+- {question: "vorkath hp", answer: "hitpoints[^\n]*: 750"}
+- {question: "What gear should I bring to Vorkath?", answer: "Recommended equipment"}
+- {question: "best setup for royal titans", answer: "Recommended equipment"}
+- {question: "What gear should I use for Barrows?", answer: "Recommended equipment|very little gear is needed"}
+- {question: "what gear for toa", answer: "Recommended equipment"}
+- {question: "Should I use a salve amulet at Vorkath?", answer: "[Ss]alve amulet"}
+- {question: "How do I survive Vorkath's ice attack?", answer: "Crumble Undead"}
+- {question: "How do I deal with Cerberus's ghosts?", answer: "(?i)summoned souls|ghosts?"}
+- {question: "What is the first step of Dragon Slayer II?", answer: "Talk to Alec Kincade"}
+- {question: "What do I do after talking to Alec Kincade?", answer: "Talk to Dallas Jones"}
+- {question: "What items do I need for Dragon Slayer II?", answer: "8 oak planks"}
+- {question: "What are the requirements for Dragon Slayer II?", answer: "Smithing 70"}
+- {question: "monkey madness 2 requirements", answer: "Slayer 69"}
+- {question: "What is the first step of Monkey Madness II?", answer: "King Narnode Shareen"}
+- {question: "What is the slash bonus of an abyssal whip?", answer: 'slash attack bonus: \+82'}
+- {question: "what level do i need for the abyssal whip", answer: "Attack level of 70"}
+- {question: "bcp stats", answer: 'slash defence: \+?98|strength bonus: \+?4'}
+- {question: "what does the dwh spec do", answer: "Defence level by 30%"}
+- {question: "What does the dragon claws special attack do?", answer: "Slice and Dice"}
+- {question: "What are the stats of a twisted bow?", answer: 'ranged attack bonus: \+?70'}
+- {question: "How much money can I make killing Vorkath?", answer: "Superior dragon bones"}
+- {question: "how much gp is killing zulrah", answer: "Zulrah's scales"}
+- {question: "what drops the draconic visage", answer: "dropped by King Black Dragon"}
+- {question: "where are blue dragons", answer: "Taverley Dungeon"}
+- {question: "where do i get a fire cape", answer: "TzTok-Jad"}
+- {question: "how do i get to fossil island", answer: "Museum Camp|[Bb]arge"}
+- {question: "how do i make a super combat potion", answer: "[Tt]orstol"}
+- {question: "how do i cure venom", answer: "[Aa]nti-venom"}
+- {question: "how do i unlock ancient magicks", answer: "Desert Treasure"}
+- {question: "how do i get graceful", answer: "[Mm]arks? of grace"}
+- {question: "what runes for ice barrage", answer: "[Bb]lood"}
+- {question: "protect item prayer level", answer: "25"}
+- {question: "what does the salve amulet ei do", answer: "20%"}
+- {question: "how do i repair barrows armour", answer: "Bob|armour stand"}
+- {question: "how to get to zanaris", answer: "[Dd]ramen"}
+- {question: "how do i get the quest cape", answer: "all quests|every quest|quest points"}
+- {question: "can an ironman use the grand exchange", answer: "(?i)grand exchange"}
+- {question: "how does wintertodt work", answer: "[Bb]razier"}
+- {question: "requirements for barrows gloves", answer: "Recipe for Disaster"}
+- {question: "what is the drop rate of the vorkath head", answer: "1/50"}
+- {question: "How do I kill the Alchemical Hydra?", answer: "[Vv]ent"}
+- {question: "fastest way to 99 mining", answer: "(?i)granite|motherlode|shooting stars"}
+- {question: "how do i fight jad", answer: "Protect from (Magic|Missiles)"}

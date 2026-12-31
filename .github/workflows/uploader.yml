@@ -3,10 +3,10 @@ name: Windows uploader
 # A pull request tests the uploader. A merge into main that changes it also publishes OSRS-Uploader.exe.
 on:
   pull_request:
-    paths: [uploader/**, api/**, tests/test_link.sh, .github/workflows/uploader.yml]
+    paths: [uploader/**, api/**, wiki-sync/search/**, tests/test_link.sh, .github/workflows/uploader.yml]
   push:
     branches: [main]
-    paths: [uploader/**, api/**, tests/test_link.sh, .github/workflows/uploader.yml]
+    paths: [uploader/**, api/**, wiki-sync/search/**, tests/test_link.sh, .github/workflows/uploader.yml]
 
 concurrency:
   group: uploader-${{ github.ref }}

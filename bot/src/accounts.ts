@@ -43,6 +43,13 @@ export const register = (discord: string, url?: string) => ask<{ text: string; s
 export const accounts = (discord: string, url?: string) => ask<Account[]>(`/accounts?discord=${encodeURIComponent(discord)}`, undefined, url);
 export const kills = (discord: string, rsn: string | null, url?: string) =>
   ask<Kills>(`/kills?${new URLSearchParams({ discord, rsn: rsn ?? "" })}`, undefined, url);
+export interface Found {
+  title: string;
+  heading: string;
+  text: string;
+  link: string;
+}
+export const searchWiki = (question: string, url?: string) => ask<Found[]>(`/search?${new URLSearchParams({ question })}`, undefined, url);
 export const use = (discord: string, rsn: string | null, url?: string) => ask("/use", { discord, rsn }, url);
 export const unlink = (discord: string, rsn: string, url?: string) => ask("/unlink", { discord, rsn }, url);
 
