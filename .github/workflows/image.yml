@@ -21,6 +21,9 @@ jobs:
       IMAGE: ghcr.io/silentchissi725/osrs-assistant
     steps:
       - uses: actions/checkout@v7
+      - name: Test the GPU hand-over
+        run: bash tests/test_gpu_handover.sh
+
       - name: Make space for the large model server image
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
