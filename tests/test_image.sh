@@ -54,6 +54,17 @@ check "the log does not show the token" '[ -n "$logs" ] && [[ $logs != *not-a-re
 version="$(docker run --rm --entrypoint node "$IMAGE" /opt/osrs/dist/model-check.js 2>&1)"; code=$?
 check "the model server runs as user 99:100 and shows its version" '[ $code = 0 ] && [[ $version == *version* ]]'
 
+# A very small real model (1 MB, it writes nonsense): shows that this model server accepts the form of the plans.
+docker rm -f "$NAME" >/dev/null 2>&1
+docker run -d --name "$NAME" "${ids[@]}" -e LLAMA_ARG_HF_REPO=ggml-org/test-model-stories260K "$IMAGE" >/dev/null
+wait_for "\[assistant\] Ready"
+ready=1; for _ in $(seq 90); do docker exec "$NAME" curl -fs http://127.0.0.1:8080/health >/dev/null 2>&1 && ready=0 && break; sleep 1; done
+plans="$(docker exec -i -u 99:100 -w /opt/osrs/api -e PYTHONPATH=/opt/osrs/python:/opt/osrs/wiki-sync "$NAME" python3 - <"$(dirname "$0")/plan_check.py" 2>&1)"
+check "a real model server accepts the form of the plans" '[ $ready = 0 ] && [[ $plans == *"plan starts well"* ]] || { echo "$plans"; docker logs "$NAME" 2>&1 | grep "\[model\]" | tail -n 15; false; }'
+answer="$(docker exec "$NAME" curl -s -m 300 -H "Content-Type: application/json" -d '{"discord":"1","question":"hello"}' http://127.0.0.1:8091/ask 2>&1)"
+check "the assistant gives an answer from start to end" '[[ $answer == *"\"answer\""* ]] || { echo "$answer"; docker logs "$NAME" 2>&1 | tail -n 15; false; }'
+check "the check command of the assistant can start" 'docker exec "$NAME" sh -c "grep -q assistant.check /usr/local/bin/assistant-check && command -v setpriv" >/dev/null'
+
 run() { docker run --rm --entrypoint "$1" "$IMAGE" "${@:2}" 2>&1; }
 out="$(run node -e "import('/opt/osrs/node_modules/@snazzah/davey/index.js').then((d) => console.log('voice', (d.default ?? d).DAVE_PROTOCOL_VERSION))")"
 check "the voice encryption module loads" '[[ $out == voice\ [0-9]* ]]'

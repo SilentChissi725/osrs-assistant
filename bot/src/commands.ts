@@ -6,6 +6,7 @@ import {
   type ChatInputCommandInteraction,
 } from "discord.js";
 import { AccountProblem, accounts, accountText, kills, killsText, listText, register, registerText, searchWiki, unlink, use } from "./accounts.js";
+import { askAssistant, answerText, forget } from "./ask.js";
 import type { Config } from "./config.js";
 import { llmState } from "./llm.js";
 import { priceStatus } from "./prices.js";
@@ -16,6 +17,12 @@ const rsn = (description: string, required: boolean) =>
   ({ name: "name", description, type: Option.String, required, autocomplete: true, maxLength: 12 }) as const;
 
 export const COMMANDS: ApplicationCommandDataResolvable[] = [
+  {
+    name: "ask",
+    description: "Ask the Wise Old Man anything about OSRS. Only you see the answer",
+    options: [{ name: "question", description: "Write it as you like, typing errors are fine", type: Option.String, required: true, maxLength: 1000 }],
+  },
+  { name: "forget", description: "Start a new conversation: the Wise Old Man forgets your last questions" },
   { name: "status", description: "Show if the OSRS Assistant works" },
   { name: "register", description: "Link your RuneScape account, so that answers can use your levels, quests and bank" },
   {
@@ -67,6 +74,10 @@ async function answer(interaction: ChatInputCommandInteraction, config: Config, 
     ]);
     return statusText(llm, prices, accountText(list), wiki, config.version, startedAt);
   }
+  if (interaction.commandName === "forget") {
+    await forget(user);
+    return "I forgot our conversation. Ask me something new.";
+  }
   if (interaction.commandName === "register") return registerText(await register(user));
   if (interaction.commandName === "wiki") {
     if (interaction.options.getSubcommand() === "status") return wikiText(await wikiStatus());
@@ -93,9 +104,24 @@ async function answer(interaction: ChatInputCommandInteraction, config: Config, 
   }
 }
 
+/** The answer can take some seconds, so the player sees what happens until then. */
+async function runAsk(interaction: ChatInputCommandInteraction): Promise<void> {
+  const question = interaction.options.getString("question", true);
+  let shown = 0;
+  const reply = await askAssistant(interaction.user.id, question, async (step) => {
+    if (Date.now() - shown < 1_200) return; // Discord limits the number of changes.
+    shown = Date.now();
+    await interaction.editReply({ content: `🔎 ${step}…`, allowedMentions: { parse: [] } }).catch(() => undefined);
+  });
+  const [first = "", ...rest] = answerText(question, reply);
+  await interaction.editReply({ content: first, allowedMentions: { parse: [] } });
+  for (const content of rest) await interaction.followUp({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+}
+
 /** Each reply is hidden: only the player who asks can see it. */
 export async function runCommand(interaction: ChatInputCommandInteraction, config: Config, startedAt: Date): Promise<void> {
   await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  if (interaction.commandName === "ask") return runAsk(interaction);
   let text: string;
   try {
     text = await answer(interaction, config, startedAt);

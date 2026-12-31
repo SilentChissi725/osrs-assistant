@@ -195,6 +195,10 @@ class Accounts:
             raise Refused(404, "No account is linked. Type /register.")
         return key, self.db.execute("SELECT rsn FROM accounts WHERE key = ?", (key,)).fetchone()["rsn"]
 
+    def data(self, key: str) -> tuple[int, dict[str, Any]]:
+        row = self.db.execute("SELECT taken, data FROM accounts WHERE key = ?", (key,)).fetchone()
+        return row["taken"], json.loads(gzip.decompress(row["data"]))
+
     def hiscores(self, key: str) -> tuple[int, dict[str, Any] | None] | None:
         """Time and data of the last answer. Data None: the player was not on the hiscores."""
         row = self.db.execute("SELECT asked, data FROM hiscores WHERE key = ?", (key,)).fetchone()

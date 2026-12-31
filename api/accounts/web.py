@@ -147,6 +147,12 @@ def private_app(
     async def list_accounts(request: web.Request) -> web.Response:
         return web.json_response(accounts.list(request.query["discord"]))
 
+    async def player(request: web.Request) -> web.Response:
+        """All data of the active account, for the assistant."""
+        key, rsn = accounts.account(request.query["discord"], None)
+        taken, data = accounts.data(key)
+        return web.json_response({"rsn": rsn, "taken": taken, "data": data})
+
     async def kills(request: web.Request) -> web.Response:
         key, rsn = accounts.account(request.query["discord"], request.query.get("rsn") or None)
         problem = None
@@ -179,7 +185,7 @@ def private_app(
         return web.json_response({"ok": True})
 
     app = web.Application(middlewares=[errors])
-    app.add_routes([web.post("/register", register), web.get("/accounts", list_accounts), web.get("/kills", kills), web.get("/search", search),
+    app.add_routes([web.post("/register", register), web.get("/accounts", list_accounts), web.get("/kills", kills), web.get("/player", player), web.get("/search", search),
                     web.post("/use", use), web.post("/unlink", unlink)])
     return app
 

@@ -4,7 +4,7 @@ import { chmodSync, chownSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LOCAL_LLM_URL, readConfig } from "./config.js";
-import { ACCOUNTS, accountsService, botService, GID, modelService, PRICES, UID, WIKI, wikiService } from "./services.js";
+import { ACCOUNTS, accountsService, assistantService, botService, GID, modelService, PRICES, UID, WIKI, wikiService } from "./services.js";
 import { Supervisor } from "./supervisor.js";
 
 const MODELS = "/data/Models";
@@ -37,6 +37,7 @@ for (const folder of [PRICES, ACCOUNTS, WIKI]) {
 }
 chmodSync(ACCOUNTS, 0o700); // player data and the key of the upload server
 supervisor.start({ ...accountsService(process.env), ...user });
+supervisor.start({ ...assistantService(process.env), ...user });
 supervisor.start({ ...wikiService("prices", process.env), ...user });
 supervisor.start({ ...wikiService("wiki", process.env), ...user });
 supervisor.start({ ...botService(process.env, dirname(fileURLToPath(import.meta.url))), ...user });

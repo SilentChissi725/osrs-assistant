@@ -6,12 +6,14 @@ import re
 import sqlite3
 import time
 import zlib
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from .clean import _args, sections
+from .gear import gear
+from .money import method
 
-FORMAT = 1  # Change this number if the content of search.db changes. Then the next start builds it again.
+FORMAT = 3  # Change this number if the content of search.db changes. Then the next start builds it again.
 MAX_PART = 1600  # characters
 
 TABLES = """
@@ -19,6 +21,9 @@ CREATE TABLE facts (name TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
 CREATE TABLE pages (id INTEGER PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, links INTEGER NOT NULL);
 CREATE TABLE parts (id INTEGER PRIMARY KEY, page INTEGER NOT NULL, heading TEXT NOT NULL, text TEXT NOT NULL);
 CREATE TABLE names (name TEXT NOT NULL, page INTEGER NOT NULL, heading TEXT, own INTEGER NOT NULL);
+CREATE TABLE gear (page INTEGER PRIMARY KEY, slot TEXT NOT NULL, needs TEXT NOT NULL, bonuses TEXT NOT NULL);
+CREATE TABLE money (page INTEGER PRIMARY KEY, method TEXT NOT NULL);
+CREATE TABLE spelling (word TEXT PRIMARY KEY, weight REAL NOT NULL) WITHOUT ROWID;
 CREATE VIRTUAL TABLE words USING fts5 (title, heading, text, content='', tokenize="porter unicode61 remove_diacritics 2");
 """
 OLD = re.compile(
@@ -113,6 +118,10 @@ def build(source: Path, target: Path) -> dict[str, float]:
         code = codes[title]
         db.execute("INSERT INTO pages VALUES (?, ?, ?, ?)", (id, title, kind_of(title, code), links[title]))
         parts = [(part.heading, text) for part in sections(code, codes.get) for text in split(part.text)]
+        if wearable := gear(code):
+            db.execute("INSERT INTO gear VALUES (?, ?, ?, ?)", (id, *wearable))
+        if title.startswith("Money making guide/") and (way := method(code)):
+            db.execute("INSERT INTO money VALUES (?, ?)", (id, way))
         where = origin.get(title.lower(), [])
         if where:
             # The best sources first: a page with many links is about a well known monster or shop.
@@ -122,6 +131,16 @@ def build(source: Path, target: Path) -> dict[str, float]:
             number += 1
             db.execute("INSERT INTO parts VALUES (?, ?, ?, ?)", (number, id, heading, text))
             db.execute("INSERT INTO words (rowid, title, heading, text) VALUES (?, ?, ?, ?)", (number, title.replace("/", " "), heading, text))
+    # Words that the wiki uses. Weight above 0: a word in the title of a page, so it can be the correction of a typing error.
+    counts: Counter[str] = Counter()
+    for (text,) in db.execute("SELECT text FROM parts"):
+        counts.update(re.findall(r"[a-z]{3,}", text.lower().replace("'", "")))
+    spelling = {word: 0.0 for word, count in counts.items() if count >= 5}
+    for title in ids:
+        if not OLD.search(title):
+            for word in set(re.findall(r"[a-z]{3,}", key(title))):
+                spelling[word] = max(spelling.get(word, 0.0), 1 + links[title])
+    db.executemany("INSERT INTO spelling VALUES (?, ?)", spelling.items())
     names = {(key(title), id, None, 1) for title, id in ids.items()}
     names |= {(key(name), ids[title], heading, 0) for name, title, heading in redirects if title in ids}
     # "kreearra" for "kree arra": players and speech to text put spaces in different places.

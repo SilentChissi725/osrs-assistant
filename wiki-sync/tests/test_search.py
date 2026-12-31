@@ -8,6 +8,7 @@ from pathlib import Path
 
 from search.clean import plain, sections
 from search.index import build, key, split
+from search.money import number
 from search.query import Box, Search
 
 BOSS = """{{External|rs}}
@@ -170,6 +171,35 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(box.fresh().find("newthing")[0].title, "Newthing")
         box.search.close()
         self.assertIsNone(Box(self.folder / "absent.db").fresh())
+
+    def test_typing_errors_and_unwanted_words(self) -> None:
+        self.assertEqual(self.first("whats the best setup for grumblro, non-melee"), ("Grumblor/Strategies", "Equipment"))
+        self.assertNotIn("Melee", [hit.title for hit in self.search.find("grumblor gear, no melee")])
+        self.assertEqual(self.first("grumbel hammer")[0], "Grumble hammer")
+
+    def test_the_numbers_of_gear(self) -> None:
+        gear = self.search.gear("GH")
+        self.assertEqual((gear["slot"], gear["needs"], gear["acrush"], gear["str"]), ("weapon", {"Strength": 60}, 88, 80))
+        self.assertIsNone(self.search.gear("Grumblor"))
+        self.assertIsNone(self.search.gear("no such thing"))
+
+    def test_read_one_page(self) -> None:
+        page = self.search.read("grumblor/strategies", "equipment", limit=10)
+        self.assertEqual((page["title"], [h for h, _ in page["parts"]]), ("Grumblor/Strategies", ["Equipment"]))
+        self.assertIn("The fight", page["headings"])
+        self.assertGreater(len(self.search.read("Grumblor/Strategies")["parts"]), 1)
+        self.assertIsNone(self.search.read("zzzzqqqq"))
+
+    def test_a_money_guide_as_numbers(self) -> None:
+        way = next(m for m in self.search.methods() if m["title"].endswith("Killing Grumblor"))
+        self.assertEqual(way["uses"], [["Prayer potion(4)", 60.0, None]])
+        self.assertEqual(way["gives"], [["Grumble hammer", 0.6, None]])
+
+    def test_only_real_calculations(self) -> None:
+        self.assertEqual(number("1,500*2"), 3000)
+        self.assertEqual(number("(1/2)^3"), 0.125)
+        for text in ("9^9^9", "9**9**9**9", "__import__('os')", "1/0", "", "5 kills", "9" * 500):
+            self.assertIsNone(number(text), text)
 
     def test_names_are_compared_without_signs(self) -> None:
         self.assertEqual(key("Kree'arra"), key("kreearra"))

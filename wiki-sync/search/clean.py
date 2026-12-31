@@ -239,6 +239,7 @@ def plain(code: str, page: Callable[[str], str | None] = lambda _t: None) -> str
     code = re.sub(r"\[\[(?!(?:File|Image|Category):)([^\[\]|]*)\|?([^\[\]]*)\]\]", lambda m: (m.group(2) or m.group(1).lstrip(":")).replace("|", GAP), code, flags=re.I)
     code = re.sub(r"\[\[[^\[\]]*\]\]", "", code)
     code = re.sub(r"\[https?://[^\s\]]+ ?([^\]]*)\]", r"\1", code)
+    code = re.sub(r"https?://[^\s|\]}<]+", "", code)
     code = re.sub(r"^\s*:*\{\|(?!\}\})", TABLE, code, flags=re.M)
     code = re.sub(r"^\s*\|\}(?!\})", TABLE_END, code, flags=re.M)
     for _ in range(40):

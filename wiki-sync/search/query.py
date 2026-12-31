@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import sqlite3
@@ -46,6 +47,25 @@ HEADINGS = {
 }
 
 
+def distance(a: str, b: str, most: int) -> int:
+    """Number of typing errors between two words: a wrong, missing, extra or exchanged letter. Stops above `most`."""
+    if abs(len(a) - len(b)) > most:
+        return most + 1
+    before: list[int] = []
+    last = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        now = [i]
+        for j, y in enumerate(b, 1):
+            cost = min(last[j] + 1, now[j - 1] + 1, last[j - 1] + (x != y))
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                cost = min(cost, before[j - 2] + 1)
+            now.append(cost)
+        if min(now) > most:
+            return most + 1
+        before, last = last, now
+    return last[-1]
+
+
 def stem(word: str) -> str:
     return re.sub(r"(?<=\w{3})(ies|ing|ed|es|s)$", "", SAME.get(word, word))
 
@@ -56,7 +76,10 @@ EMPTY = set(
     "you your we it its he she they them this that these those to of in on at for from with without by and or but if then than as so not no yes "
     "get got give gives need needs want have has had use used using bring go going make made there here about into out up down off over any some "
     "much many more most best better good bad great please tell show find way ways thing things work works 2 u ur osrs runescape game player "
-    "worth right now currently still just also too very really s t re ve ll d m after before start first step between vs versus".split()
+    "worth right now currently still just also too very really s t re ve ll d m after before start first step between vs versus "
+    "whats wheres hows whos whens whys im ive id ill youre dont doesnt didnt isnt arent cant wont wouldnt couldnt shouldnt lets thats theres "
+    "wat wut wich witch wanna gonna gotta idk pls plz thx hey hi ok okay yo bro lol tbh atm rn etc like know think help someone anyone people "
+    "non without except instead maybe actually even ever always never again well new old use uses used using able been being going".split()
 )
 # These are names of pages too, but in a question they are normal words.
 COMMON = set(
@@ -77,6 +100,7 @@ WANT = {
 SKILLS = {"attack", "strength", "defence", "ranged", "prayer", "magic", "runecraft", "runecrafting", "construction", "hitpoints", "agility",
           "herblore", "thieving", "crafting", "fletching", "slayer", "hunter", "mining", "smithing", "fishing", "cooking", "firemaking",
           "woodcutting", "farming", "sailing", "melee"}
+NOT = re.compile(r"\b(?:non|no|not|without|except|dont want|don't want|instead of)[ -]+(?:using |use |a |an |any |the )*([a-z']+)")
 KIND = {"old": 0.25, "list": 0.1, "table": 0.6, "scenery": 0.6, "npc": 0.85}
 
 
@@ -87,6 +111,34 @@ class Search:
         self.db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
         self.pages = {id: (title, kind, links) for id, title, kind, links in self.db.execute("SELECT * FROM pages")}
         self.ids = {title: id for id, (title, _, _) in self.pages.items()}
+        self.known: set[str] = set()
+        self.right: dict[int, list[tuple[str, float]]] = {}  # words of titles, by their length
+        for word, weight in self.db.execute("SELECT word, weight FROM spelling"):
+            self.known.add(word)
+            if weight and len(word) >= 4:
+                self.right.setdefault(len(word), []).append((word, weight))
+
+    def correct(self, question: str) -> str:
+        """Corrects typing errors in words that the wiki does not have: "vorkatn" becomes "vorkath"."""
+        words = key(question).split()
+        for place, word in enumerate(words):
+            if len(word) < 4 or word in self.known or word in EMPTY or word in COMMON or word in SAME or not word.isalpha():
+                continue
+            if self.db.execute("SELECT 1 FROM names WHERE name IN (?, ?) LIMIT 1", (word, word.rstrip("s"))).fetchone():
+                continue
+            most = 1 if len(word) < 6 else 2
+            best: tuple[float, str] | None = None
+            for size in range(len(word) - most, len(word) + most + 1):
+                for right, weight in self.right.get(size, ()):
+                    steps = distance(word, right, most)
+                    if steps <= most:
+                        # Few errors first, then the same first letter, then the page that the wiki uses most.
+                        value = -steps * 10 + 4 * (right[0] == word[0]) + math.log1p(weight)
+                        if best is None or value > best[0]:
+                            best = (value, right)
+            if best:
+                words[place] = best[1]
+        return " ".join(words)
 
     def names(self, question: str, normal_words: bool = False) -> dict[int, float]:
         """Pages that the question names, with a weight. Longer names win: "dragon claws" is not "dragon".
@@ -135,7 +187,13 @@ class Search:
         return {name: weight for name, weight in result.items() if name in self.ids}
 
     def find(self, question: str, limit: int = 5, for_each_page: int = 3) -> list[Hit]:
-        low = " " + " ".join(re.sub(r"[?!.,]", " ", question.lower()).split())
+        question = question[:300]
+        # "non-melee": do not search for melee. The language model gets the full question.
+        unwanted = {w for w in NOT.findall(question.lower().replace("\u2019", "'")) if w in SKILLS or w in COMMON}
+        question = self.correct(question)
+        if unwanted:
+            question = " ".join(w for w in question.split() if w not in unwanted)
+        low = " " + question
         want = {name for name, words in WANT.items() if re.search(rf"\b(?:{words})\b", low)}
         named = self.names(question) or self.names(question, normal_words=True)
         boost: dict[int, float] = {}
@@ -228,6 +286,44 @@ class Search:
             for id, page, heading, text in self.db.execute(f"SELECT id, page, heading, text FROM parts WHERE id IN ({marks})", group):
                 result[id] = (page, heading, text)
         return result
+
+    def page_of(self, name: str) -> int | None:
+        """The page with this name or other name. Items of a player can have a number at the end: "Dharok's helm 75"."""
+        for text in (name, re.sub(r"\s+\d+$", "", name), re.sub(r"\s*\([^)]*\)$", "", name)):
+            row = self.db.execute("SELECT page FROM names WHERE name = ? ORDER BY own DESC LIMIT 1", (key(text),)).fetchone()
+            if row:
+                return row[0]
+        return None
+
+    def gear(self, name: str) -> dict[str, Any] | None:
+        page = self.page_of(name)
+        row = self.db.execute("SELECT slot, needs, bonuses FROM gear WHERE page = ?", (page,)).fetchone() if page else None
+        return {"slot": row[0], "needs": json.loads(row[1]), **json.loads(row[2])} if row else None
+
+    def methods(self) -> list[dict[str, Any]]:
+        """The money making guides as numbers, see money.py."""
+        rows = self.db.execute("SELECT page, method FROM money ORDER BY page").fetchall()
+        return [{"title": self.pages[page][0], **json.loads(method)} for page, method in rows]
+
+    def read(self, name: str, about: str = "", limit: int = 6000) -> dict[str, Any] | None:
+        """One page. With `about`, the parts that fit it best, in the order of the page."""
+        page = self.page_of(name) or self.page_of(self.correct(name))
+        if page is None:
+            return None
+        rows = self.db.execute("SELECT id, heading, text FROM parts WHERE page = ? ORDER BY id", (page,)).fetchall()
+        place = {(heading, text): n for n, (_, heading, text) in enumerate(rows)}
+        about = " ".join(about.lower().split())
+        order = self._best_parts(page, about, " " + about) if about else [(h, t) for _, h, t in rows]
+        chosen: list[tuple[str, str]] = []
+        size = 0
+        for heading, text in order:
+            if size + len(text) > limit and chosen:
+                break
+            chosen.append((heading, text))
+            size += len(text)
+        chosen.sort(key=lambda part: place[part])
+        title = self.pages[page][0]
+        return {"title": title, "parts": chosen, "headings": list(dict.fromkeys(h for _, h, _ in rows if h)), "link": Hit(title, "", "", 0, "").link}
 
     def close(self) -> None:
         self.db.close()
