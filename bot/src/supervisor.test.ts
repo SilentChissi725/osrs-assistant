@@ -84,5 +84,5 @@ test("the price log gets the contact but no Discord settings", () => {
 test("the account service gets its address but no secrets", () => {
   const names = Object.keys(accountsService({ DISCORD_TOKEN: "x", OWNER_ID: "x", WIKI_CONTACT: "x", PUBLIC_ADDRESS: "a:1" }).env);
   assert.ok(names.includes("PUBLIC_ADDRESS"));
-  assert.ok(!names.some((name) => /DISCORD|OWNER|WIKI/.test(name)));
+  assert.ok(!names.some((name) => /DISCORD|OWNER|CONTACT/.test(name)));
 });

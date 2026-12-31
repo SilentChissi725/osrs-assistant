@@ -11,7 +11,7 @@ import { beat, isAlive } from "./heartbeat.js";
 import { llmState } from "./llm.js";
 import { priceStatus, priceText } from "./prices.js";
 import { answerProblem } from "./problems.js";
-import { askForUpdate, wikiStatus, wikiText } from "./wiki.js";
+import { askForUpdate, foundText, wikiStatus, wikiText } from "./wiki.js";
 import { statusText } from "./status.js";
 
 const good = { DISCORD_TOKEN: "secret-value", DISCORD_GUILD_ID: "1234567890123456789" };
@@ -98,4 +98,14 @@ test("the owner ID is optional, and a wrong one gives nobody the commands of the
     return "config" in result ? result.config.ownerId : "problem";
   };
   assert.deepEqual([owner(` ${"2".repeat(18)} `), owner("my name"), owner()], ["2".repeat(18), "", ""]);
+});
+
+test("the search result shows each page one time and fits in one message", () => {
+  const part = (title: string, heading: string) => ({ title, heading, text: "a *b* `c`\nd ".repeat(100), link: `https://example.org/${title}` });
+  const text = foundText("vork gear", [part("Vorkath/Strategies", "Equipment"), part("Vorkath/Strategies", "Other"), ...Array.from({ length: 4 }, (_, i) => part(`Page ${i}`, "x".repeat(80)))]);
+  assert.match(text, /1\. \[Vorkath\/Strategies\]\(<https:\/\/example\.org\/Vorkath\/Strategies>\) › Equipment\n> a b c · d/);
+  assert.doesNotMatch(text, /Other/);
+  assert.match(text, /5\. \[Page 3\]/);
+  assert.ok(text.length <= 2000);
+  assert.match(foundText("x", []), /nothing/);
 });

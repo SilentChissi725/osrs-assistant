@@ -23,7 +23,7 @@ COPY wiki-sync ./
 COPY api /opt/osrs/api
 COPY tests/samples /opt/osrs/tests/samples
 ENV PYTHONPATH=/opt/osrs/python
-RUN python3 -m unittest && (cd ../api && python3 -m unittest) && rm -rf tests ../api/tests \
+RUN python3 -m unittest && (cd ../api && PYTHONPATH=/opt/osrs/python:/opt/osrs/wiki-sync python3 -m unittest) && rm -rf tests ../api/tests \
     && find . ../api -name __pycache__ -prune -exec rm -r {} +
 
 FROM ${LLAMA_IMAGE}

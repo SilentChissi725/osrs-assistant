@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M0 is closed. M1 is next
-- **State:** the wiki copy is complete on the server (version `91a8f43`): 37,040 pages, 222,787 other names, 0 pages changed in the second check
-- **Next step:** owner sends `Wiki/pages.db`, so that the search can be tested with the real pages, and deletes `Wiki/start-copy`. Then page processing and search. The price log misses 1 old hour: find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
+- **State:** the wiki copy is complete on the server: 37,040 pages, 222,787 other names. The search is built and measured here with the real pages: 42 of 42, 59 of 60 and 45 of 45 questions
+- **Next step:** owner merges `wiki-search`, updates the container and tries `/wiki search`. Then M3: `/ask` with the search, the player card and the tools. The price log misses 1 old hour: find out which one and why. Open in M1: a friend links a PC. Open in M2: tables for gear by slot and money making methods (do them with the tools in M3). Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -73,12 +73,12 @@ Read this file at the start of each work session. Update it at the end of each w
 
 ### M2 Wiki copy
 - [x] Check the start copy, then download only changed pages. Full download with resume as backup
-- [ ] Page processing and data tables
+- [x] Page processing. `/home/claude/wikidata/pages.db` in the workspace of Claude is a copy for tests
 - [x] Weekly check on the server. A second check downloads 0 pages
 - [ ] `/wiki update` in Discord
-- [ ] Search
+- [x] Search with names and words
 - [ ] Tables: gear by slot, money making methods
-- [ ] Search test with the 42 questions in `tests/questions/search.yaml`. First check the page names
+- [x] Search test: `python3 tests/search_questions.py pages.db`
 
 ### M3 Text answers
 - [ ] Player card
@@ -169,6 +169,7 @@ States: open, fixed, watching.
 | 2026-12-31 | No "still online" message, no online time in Discord. No location, world, combat or health data. The uploader sends only when the account changed | Owner: this is a privacy matter. The first version also sent each minute while the player was logged in, because the plugin gives the inventory a new time with each export |
 | 2026-12-31 | Ask the hiscores only when the player asks something that needs them, not more than one time each day. The command says that it sends the player name | Same privacy reason as for the uploader |
 | 2026-12-31 | Each weekly check compares the revision numbers of all pages. No list of recent changes, no monthly check | 970 requests and about 15 minutes, most of them for the 222,787 other names. One method also finds deleted and moved pages |
+| 2026-12-31 | Search with names and words, without an AI model | It passes the test, needs no GPU memory and takes 60 ms |
 
 ## Measurements
 
@@ -184,6 +185,7 @@ States: open, fixed, watching.
 | 2026-12-31 | GPU hand-over on the server | Bot stopped at 01:18:21, VM started. VM stopped at 01:20:56, bot runs again at 01:20:59 | |
 | 2026-12-31 | Size of the price log, random test data | One month: 32 MB in one file, 49 MB in small files. Joining a month: 3 s, 0.7 GB of memory | |
 | 2026-12-31 | First wiki check | 37,040 pages, 5,840 new or changed since 2026-11-10, 35 new names, 10 deleted. `pages.db`: 52 MB | |
+| 2026-12-31 | Wiki search, real pages | Correct page in the top 5: 42 of 42 and 59 of 60. Answer in the text: 45 of 45. The text has 11,000 characters on average, 20,000 at most | 38 of 42 |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |

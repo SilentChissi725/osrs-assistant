@@ -5,12 +5,12 @@ import {
   type AutocompleteInteraction,
   type ChatInputCommandInteraction,
 } from "discord.js";
-import { AccountProblem, accounts, accountText, kills, killsText, listText, register, registerText, unlink, use } from "./accounts.js";
+import { AccountProblem, accounts, accountText, kills, killsText, listText, register, registerText, searchWiki, unlink, use } from "./accounts.js";
 import type { Config } from "./config.js";
 import { llmState } from "./llm.js";
 import { priceStatus } from "./prices.js";
 import { statusText } from "./status.js";
-import { askForUpdate, wikiStatus, wikiText } from "./wiki.js";
+import { askForUpdate, foundText, wikiStatus, wikiText } from "./wiki.js";
 
 const rsn = (description: string, required: boolean) =>
   ({ name: "name", description, type: Option.String, required, autocomplete: true, maxLength: 12 }) as const;
@@ -22,6 +22,12 @@ export const COMMANDS: ApplicationCommandDataResolvable[] = [
     name: "wiki",
     description: "The offline copy of the OSRS Wiki",
     options: [
+      {
+        name: "search",
+        description: "Find the wiki pages for a question. This is only the search, not an answer",
+        type: Option.Subcommand,
+        options: [{ name: "question", description: "For example: best setup for vorkath", type: Option.String, required: true, maxLength: 200 }],
+      },
       { name: "status", description: "Show the age of the wiki copy", type: Option.Subcommand },
       { name: "update", description: "Look for changed pages now. Only for the owner of the bot", type: Option.Subcommand },
     ],
@@ -64,6 +70,10 @@ async function answer(interaction: ChatInputCommandInteraction, config: Config, 
   if (interaction.commandName === "register") return registerText(await register(user));
   if (interaction.commandName === "wiki") {
     if (interaction.options.getSubcommand() === "status") return wikiText(await wikiStatus());
+    if (interaction.options.getSubcommand() === "search") {
+      const question = interaction.options.getString("question", true);
+      return foundText(question, await searchWiki(question));
+    }
     if (!config.ownerId || user !== config.ownerId) return "⚠️ Only the owner of the bot can start an update.";
     await askForUpdate();
     return "I look for changed pages in the next minute. `/wiki status` shows the progress.";

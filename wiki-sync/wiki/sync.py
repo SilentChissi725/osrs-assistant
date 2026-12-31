@@ -14,6 +14,8 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Iterator
 
+from search.index import FORMAT, build
+
 from .api import GROUP, WikiApi, WikiProblem
 from .store import Page, Store
 
@@ -129,11 +131,24 @@ class WikiSync:
         self.store.set_fact("checked", {"time": int(self.clock()), "changed": len(work), "deleted": len(gone)})
         self.say(f"The wiki copy is up to date: {self.store.count()} pages, {len(names)} other names, {self.api.requests} requests")
 
+    def build_search(self) -> None:
+        """Makes the search data again if the pages or the program changed."""
+        checked = (self.store.fact("checked") or {}).get("time")
+        state = [FORMAT, checked]
+        target = self.store.folder / "search.db"
+        if not checked or (target.exists() and self.store.fact("search") == state):
+            return
+        self.work = {"step": "search", "done": 0, "all": None}
+        self.report()
+        facts = build(self.store.folder / "pages.db", target)
+        self.store.set_fact("search", state)
+        self.say(f"The search is ready: {facts['parts']} parts of {facts['pages']} pages, {facts['seconds']} s")
+
     def report(self) -> None:
         checked = self.store.fact("checked") or {}
         self.store.write_status({
             "pages": self.store.count(), "checked": checked.get("time"), "changed": checked.get("changed"),
-            "work": self.work, "problem": self.problem,
+            "work": self.work, "problem": self.problem, "search": (self.store.folder / "search.db").exists(),
         })
 
     def due(self) -> bool:
@@ -146,6 +161,8 @@ class WikiSync:
 
     def run(self) -> None:
         self.use_start_copy()
+        self.build_search()
+        self.work = None
         self.report()
         while True:
             if self.due() or self.problem:
@@ -153,6 +170,7 @@ class WikiSync:
                 try:
                     self.problem = None
                     self.check()
+                    self.build_search()
                 except WikiProblem as error:
                     self.problem = str(error)
                     self.say(f"The check stopped: {error}. Next try in 1 hour")

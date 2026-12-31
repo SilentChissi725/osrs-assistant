@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 from aiohttp import web
+from search.query import Box
 
 from .store import Accounts
 from .web import address_problem, certificate, private_app, public_app
@@ -22,7 +23,7 @@ async def main() -> None:
     problem = address_problem(address)
     accounts = Accounts(folder / "accounts.db")
     context, fingerprint = certificate(folder / "tls")
-    apps = [(public_app(accounts), "0.0.0.0", PUBLIC_PORT, context), (private_app(accounts, address, fingerprint), "127.0.0.1", PRIVATE_PORT, None)]
+    apps = [(public_app(accounts), "0.0.0.0", PUBLIC_PORT, context), (private_app(accounts, address, fingerprint, wiki=Box(Path(os.environ.get("WIKI_FOLDER", "/data/Wiki")) / "search.db")), "127.0.0.1", PRIVATE_PORT, None)]
     for app, host, port, tls in apps:
         runner = web.AppRunner(app, access_log=None)
         await runner.setup()

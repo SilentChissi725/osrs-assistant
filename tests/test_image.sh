@@ -35,6 +35,13 @@ out="$(docker exec "$NAME" sh -c 'curl -sk https://127.0.0.1:8443/v1/health; cur
 check "the upload server answers with TLS, and its folder is private" '[ $code = 0 ] && [[ $out == *"\"ok\": true"*404*700\ 99*600\ 99* ]] || { echo "$out"; false; }'
 wait_for "\[wiki\] stopped. Correct the problem"; code=$?
 check "the wiki copy asks for the contact, and the bot can start an update" '[ $code = 0 ] && docker exec -u 99:100 "$NAME" sh -c "test -s /data/Wiki/pages.db && touch /data/Wiki/update-now"'
+out="$(docker exec -u 99:100 "$NAME" curl -s "http://127.0.0.1:8090/search?question=whip" 2>&1)"
+check "the search says that the wiki copy is not ready" '[[ $out == *"not ready yet"* ]] || { echo "$out"; false; }'
+out="$(docker exec -u 99:100 -w /opt/osrs/wiki-sync "$NAME" python3 -c '
+import sqlite3
+sqlite3.connect(":memory:").execute("CREATE VIRTUAL TABLE t USING fts5 (a)")
+print("full text search works")' 2>&1)"
+check "SQLite has the full text search" '[[ $out == "full text search works" ]] || { echo "$out"; false; }'
 # An error message also starts with [model], so a line in the log is not sufficient.
 check "the model server finds its libraries" '! log_has "shared librar|code 127|ENOENT|EACCES"'
 users="$(docker exec "$NAME" sh -c 'for p in /proc/[0-9]*; do tr "\0" " " <$p/cmdline 2>/dev/null | grep -qE "^(/app/llama-server|/usr/local/bin/node /opt/osrs/dist/main)" && sed -n "s/^Uid:\t\([0-9]*\).*/\1/p" $p/status; done; stat -c %u:%g /data/Models /data/Prices /data/Accounts /data/Wiki')"

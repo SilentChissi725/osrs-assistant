@@ -5,7 +5,7 @@ A Discord assistant for Old School RuneScape. It answers with facts from the OSR
 - Design: [`docs/PLAN.md`](docs/PLAN.md)
 - State, tasks and known problems: [`docs/TRACKER.md`](docs/TRACKER.md)
 
-**Now:** the bot runs and has one command, `/status`. It also saves the prices of all items each hour, in `Prices` in the data folder. Players can link their RuneScape account with `/register`. It does not answer questions yet.
+**Now:** the bot runs and has one command, `/status`. It also saves the prices of all items each hour, in `Prices` in the data folder. Players can link their RuneScape account with `/register`. `/wiki search` finds the wiki pages for a question. It does not answer questions yet.
 
 One container holds the full project: the Discord bot and the language model (llama.cpp). It also holds the price log. It also holds the data of linked accounts. It also holds an offline copy of the OSRS Wiki, with a check each Thursday. Later also speech. Only programs in the container can reach the language model. Other computers can reach only the upload server for account data (port 28443).
 
@@ -88,7 +88,7 @@ If one program stops, the container starts that program again. The other program
 ```bash
 cd bot && npm ci && npm test
 cd ../wiki-sync && pip install -r requirements.txt && python3 -m unittest
-cd ../api && pip install -r requirements.txt && python3 -m unittest
+cd ../api && pip install -r requirements.txt && PYTHONPATH=../wiki-sync python3 -m unittest
 cd .. && bash tests/test_gpu_handover.sh && bash tests/test_link.sh
 docker build --build-arg APP_VERSION=local -t test-image . && bash tests/test_image.sh test-image
 ```

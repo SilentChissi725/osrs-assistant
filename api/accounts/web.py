@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from aiohttp import web
+from search.query import Box
 
 from . import hiscores
 from .store import CODE_SECONDS, Accounts, Refused
@@ -127,7 +128,9 @@ def address_problem(address: str) -> str | None:
     return None
 
 
-def private_app(accounts: Accounts, address: str, fingerprint: str, ask_hiscores: AskHiscores = hiscores.fetch) -> web.Application:
+def private_app(
+    accounts: Accounts, address: str, fingerprint: str, ask_hiscores: AskHiscores = hiscores.fetch, wiki: Box | None = None
+) -> web.Application:
     waiting: dict[str, asyncio.Lock] = {}
 
     async def body(request: web.Request) -> tuple[str, str | None]:
@@ -159,6 +162,13 @@ def private_app(accounts: Accounts, address: str, fingerprint: str, ask_hiscores
         asked, data = known or (None, None)
         return web.json_response({"rsn": rsn, "asked": asked, "data": data, "problem": problem})
 
+    async def search(request: web.Request) -> web.Response:
+        found = wiki.fresh() if wiki else None
+        if not found:
+            raise Refused(503, "The wiki copy is not ready yet. `/wiki status` shows the progress.")
+        hits = found.find(request.query["question"][:300])
+        return web.json_response([{"title": h.title, "heading": h.heading, "text": h.text, "link": h.link} for h in hits])
+
     async def use(request: web.Request) -> web.Response:
         accounts.use(*await body(request))
         return web.json_response({"ok": True})
@@ -169,7 +179,7 @@ def private_app(accounts: Accounts, address: str, fingerprint: str, ask_hiscores
         return web.json_response({"ok": True})
 
     app = web.Application(middlewares=[errors])
-    app.add_routes([web.post("/register", register), web.get("/accounts", list_accounts), web.get("/kills", kills),
+    app.add_routes([web.post("/register", register), web.get("/accounts", list_accounts), web.get("/kills", kills), web.get("/search", search),
                     web.post("/use", use), web.post("/unlink", unlink)])
     return app
 
