@@ -97,6 +97,13 @@ class PriceTest(unittest.TestCase):
         self.log().round()
         self.assertEqual(self.server.requests, ["/mapping"])
 
+    def test_the_status_is_there_before_the_old_hours(self) -> None:
+        log = self.log()
+        hours: list[int] = []
+        log.sleep = lambda seconds: hours.append(self.status()["hours"])
+        log.round()
+        self.assertEqual(hours[0], 1)
+
     def test_values_are_exact(self) -> None:
         log = self.log("2026-10-03T11:00:00")
         log.round()
