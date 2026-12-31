@@ -7,7 +7,6 @@ export interface Account {
   rsn: string;
   active: boolean;
   taken: number;
-  uploader_seen: number | null;
   type: string | null;
   total_level: number | null;
   combat_level: number | null;
@@ -62,8 +61,6 @@ export function listText(list: Account[]): string {
       `data from <t:${a.taken}:R>, bank ${a.bank_seen ? `from <t:${a.bank_seen}:R>` : "not known: open it one time in the game"}`,
     ].join("\n   "),
   );
-  const seen = list[0]?.uploader_seen;
-  if (seen) lines.push(`Your PC was last online <t:${seen}:R>`);
   if (list.length > 1) lines.push("▶️ is the account that I use for answers. Change it with `/account use`");
   return lines.join("\n");
 }

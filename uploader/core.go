@@ -32,9 +32,12 @@ const (
 	refusedWait = time.Hour
 )
 
-// Fields that the server must not get, and fields that change without a change of the account.
-var removed = []string{"exportDirectory", "fps", "animation"}
-var ignored = []string{"timestamp", "timestampIso"}
+// The server never gets these. exportDirectory has the Windows user name. The others say what the
+// player does at this moment: that is private, and the assistant does not need it.
+var removed = []string{"exportDirectory", "fps", "animation", "world", "gameState", "location", "status", "combat", "effects"}
+
+// The plugin changes these with each export, also if nothing happened to the account.
+var ignored = map[string]bool{"timestamp": true, "timestampIso": true, "lastSeenTimestamp": true, "fromCache": true, "loaded": true, "boostedLevel": true}
 
 // Settings are in a file of the Windows user. Sent holds the content that the server has, for each file.
 type Settings struct {
@@ -308,10 +311,11 @@ func readAccount(path string) (packed []byte, hash string, err error) {
 	if err != nil {
 		return nil, "", err
 	}
-	for _, name := range ignored {
-		delete(data, name)
-	}
-	compare, err := json.Marshal(data)
+	// The time of the bank changes only when the player opens it. The assistant tells how old it is.
+	bank, _ := data["bank"].(map[string]any)
+	seen := bank["lastSeenTimestamp"]
+	withoutIgnored(data)
+	compare, err := json.Marshal([]any{data, seen})
 	if err != nil {
 		return nil, "", err
 	}
@@ -327,7 +331,25 @@ func readAccount(path string) (packed []byte, hash string, err error) {
 	return buffer.Bytes(), hex.EncodeToString(sum[:]), nil
 }
 
-// Check sends each account that changed. An error means: the server cannot be reached now.
+func withoutIgnored(value any) {
+	switch value := value.(type) {
+	case map[string]any:
+		for name, part := range value {
+			if ignored[name] {
+				delete(value, name)
+			} else {
+				withoutIgnored(part)
+			}
+		}
+	case []any:
+		for _, part := range value {
+			withoutIgnored(part)
+		}
+	}
+}
+
+// Check sends each account that changed. Without a change it sends nothing at all, so the server
+// does not know when this PC is online. An error means: the server cannot be reached now.
 func (u *Uploader) Check(ctx context.Context) error {
 	u.mutex.Lock()
 	settings, client := u.settings, u.client
@@ -335,10 +357,6 @@ func (u *Uploader) Check(ctx context.Context) error {
 	if settings.Token == "" {
 		u.Say("Not linked. Type /register in Discord")
 		return nil
-	}
-	server, err := u.server(ctx, settings.Address)
-	if err != nil {
-		return err
 	}
 	names := u.files()
 	if len(names) == 0 {
@@ -357,6 +375,10 @@ func (u *Uploader) Check(ctx context.Context) error {
 			u.sleep(ctx, betweenSend)
 		}
 		sent++
+		server, err := u.server(ctx, settings.Address)
+		if err != nil {
+			return err
+		}
 		err = call(ctx, client, http.MethodPost, server, "/v1/snapshot", settings.Token, packed, nil)
 		var refused *serverError
 		if errors.As(err, &refused) && refused.status != http.StatusUnauthorized && refused.status != http.StatusTooManyRequests && refused.status < 500 {
@@ -383,14 +405,9 @@ func (u *Uploader) Check(ctx context.Context) error {
 		}
 		u.Say(u.lastSent(time.Now()))
 	}
-	if sent == 0 {
-		if err := call(ctx, client, http.MethodGet, server, "/v1/health", settings.Token, nil, nil); err != nil {
-			return u.failed(settings.Token, err)
-		}
-		if len(names) > 0 {
-			now := time.Now()
-			u.Say(u.lastSent(now) + "\nNo change, checked " + now.Format("15:04"))
-		}
+	if sent == 0 && len(names) > 0 {
+		now := time.Now()
+		u.Say(u.lastSent(now) + "\nNo change, checked " + now.Format("15:04"))
 	}
 	if problem != "" {
 		u.Say(problem)

@@ -22,7 +22,7 @@ import (
 type server struct {
 	*httptest.Server
 	snapshots []map[string]any
-	online    int
+	requests  int
 	code      int // answer for snapshots
 }
 
@@ -52,8 +52,10 @@ func start(t *testing.T) *server {
 			io.WriteString(w, `{}`)
 		}
 	})
-	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { s.online++; io.WriteString(w, `{}`) })
-	s.Server = httptest.NewTLSServer(mux)
+	s.Server = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.requests++
+		mux.ServeHTTP(w, r)
+	}))
 	t.Cleanup(s.Close)
 	return s
 }
@@ -117,8 +119,8 @@ func TestSendsOnlyRealChanges(t *testing.T) {
 	}
 	u.write(t, "A.json", strings.Replace(account, "%", "2", 1), 0)
 	check(t, u)
-	if len(s.snapshots) != 1 || s.online != 1 {
-		t.Fatal("only the time changed: send only the online message", len(s.snapshots), s.online)
+	if len(s.snapshots) != 1 || s.requests != 2 {
+		t.Fatal("only the time changed: the server must get nothing at all", len(s.snapshots), s.requests)
 	}
 	u.write(t, "A.json", strings.Replace(account, "905", "906", 1), 0)
 	u.write(t, "A.json", strings.Replace(strings.Replace(account, "905", "906", 1), "%", "3", 1), 0)
@@ -232,6 +234,7 @@ func TestFindsThePort(t *testing.T) {
 	}
 	// The tunnel gets a new port.
 	u.found = "127.0.0.1:1"
+	u.write(t, "A.json", `{"rsn":"A","totalXp":1}`, 0)
 	if u.Check(context.Background()) == nil {
 		t.Fatal("no server there")
 	}
@@ -268,6 +271,66 @@ func TestShowsTheLastExport(t *testing.T) {
 	}
 	if longest := len(title) + 1 + len("Last sent: Twelve Chars, 31 Dec 16:05\nNo change, checked 16:05"); longest > 127 {
 		t.Error("too long for the text of a Windows icon", longest)
+	}
+}
+
+// The real sample file: normal play without progress must not be a change.
+func TestWhatIsAChange(t *testing.T) {
+	raw, err := os.ReadFile("../tests/samples/account-example.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := func(change func(map[string]any)) string {
+		var data map[string]any
+		if err := json.Unmarshal(raw, &data); err != nil {
+			t.Fatal(err)
+		}
+		change(data)
+		content, _ := json.Marshal(data)
+		path := filepath.Join(t.TempDir(), "a.json")
+		os.WriteFile(path, content, 0o600)
+		_, result, err := readAccount(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	part := func(data map[string]any, names ...string) map[string]any {
+		for _, name := range names {
+			data = data[name].(map[string]any)
+		}
+		return data
+	}
+	same := hash(func(map[string]any) {})
+	for name, change := range map[string]func(map[string]any){
+		"walk": func(d map[string]any) { part(d, "location")["worldX"] = 1 },
+		"new time": func(d map[string]any) {
+			d["timestamp"] = 1
+			part(d, "inventory")["lastSeenTimestamp"] = 1
+			part(d, "equipment")["lastSeenTimestamp"] = 1
+		},
+		"health":     func(d map[string]any) { part(d, "skills", "Hitpoints")["boostedLevel"] = 1 },
+		"run energy": func(d map[string]any) { part(d, "status")["runEnergyPercent"] = 1 },
+		"fight":      func(d map[string]any) { part(d, "combat")["durationMs"] = 1 },
+		"hop and leave": func(d map[string]any) {
+			d["world"] = 1
+			d["gameState"] = "LOGIN_SCREEN"
+			part(d, "inventory")["fromCache"] = true
+		},
+	} {
+		if hash(change) != same {
+			t.Error("this must not be a change:", name)
+		}
+	}
+	for name, change := range map[string]func(map[string]any){
+		"XP":        func(d map[string]any) { part(d, "skills", "Attack")["xp"] = 1 },
+		"quest":     func(d map[string]any) { part(d, "quests")["finished"] = 1 },
+		"item":      func(d map[string]any) { part(d, "inventory")["items"].([]any)[0].(map[string]any)["quantity"] = 7 },
+		"bank open": func(d map[string]any) { part(d, "bank")["lastSeenTimestamp"] = 1 },
+	} {
+		if hash(change) == same {
+			t.Error("this must be a change:", name)
+		}
 	}
 }
 

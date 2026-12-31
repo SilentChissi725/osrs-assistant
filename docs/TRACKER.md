@@ -164,6 +164,7 @@ States: open, fixed, watching.
 | 2026-12-31 | The server makes its own certificate, and the link text has its fingerprint. TCP tunnel, no Caddy, no domain name. This replaces the decision of 2026-12-29 | Fewer parts, works at home without a tunnel, and no other server can take its place |
 | 2026-12-31 | The uploader uses only the standard library of Go and functions of Windows | No outside code in a program that friends install |
 | 2026-12-31 | The upload address can be a name without a port. The uploader finds the port in the DNS entry `_minecraft._tcp` | Owner's request. playit.gg makes this entry also for a TCP tunnel that is not for Minecraft. If the tunnel gets a new port, no new link is necessary |
+| 2026-12-31 | No "still online" message, no online time in Discord. No location, world, combat or health data. The uploader sends only when the account changed | Owner: this is a privacy matter. The first version also sent each minute while the player was logged in, because the plugin gives the inventory a new time with each export |
 
 ## Measurements
 

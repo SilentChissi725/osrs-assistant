@@ -15,14 +15,15 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 CODE_SECONDS = 600
-# The Windows user name is in exportDirectory. The others change all the time and have no use.
-REMOVE = ("exportDirectory", "fps", "animation")
+# The Windows user name is in exportDirectory. The others say what the player does at this moment.
+# The assistant does not need that, and it is private.
+REMOVE = ("exportDirectory", "fps", "animation", "world", "gameState", "location", "status", "combat", "effects")
 RSN = re.compile(r"[A-Za-z0-9 _-]{1,12}")
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS codes (hash TEXT PRIMARY KEY, discord TEXT NOT NULL, expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS devices (
-  hash TEXT PRIMARY KEY, discord TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL);
+  hash TEXT PRIMARY KEY, discord TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS accounts (
   key TEXT PRIMARY KEY, rsn TEXT NOT NULL, discord TEXT NOT NULL,
   taken INTEGER NOT NULL, received INTEGER NOT NULL, data BLOB NOT NULL);
@@ -64,6 +65,9 @@ class Accounts:
             raise RuntimeError("the account database is damaged")
         # No WAL: the folder can be on an Unraid user share (risk R7).
         self.db.executescript("PRAGMA journal_mode = DELETE; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;" + TABLES)
+        # The first version kept the time when a PC was online. Remove those times.
+        if any(row["name"] == "seen" for row in self.db.execute("PRAGMA table_info(devices)")):
+            self.db.execute("ALTER TABLE devices DROP COLUMN seen")
 
     def now(self) -> int:
         return int(self.clock())
@@ -99,14 +103,12 @@ class Accounts:
             token = secrets.token_urlsafe(32)
             # The player links again, thus an account that they removed before can come back.
             self.db.execute("DELETE FROM removed WHERE discord = ?", (row["discord"],))
-            self.db.execute("INSERT INTO devices VALUES (?, ?, ?, ?)", (_hash(token), row["discord"], self.now(), self.now()))
+            self.db.execute("INSERT INTO devices VALUES (?, ?, ?)", (_hash(token), row["discord"], self.now()))
         return token
 
     def device(self, token: str) -> str:
-        """The Discord user of an uploader. Also notes that the uploader is online."""
-        row = self.db.execute(
-            "UPDATE devices SET seen = ? WHERE hash = ? RETURNING discord", (self.now(), _hash(token))
-        ).fetchone()
+        """The Discord user of an uploader."""
+        row = self.db.execute("SELECT discord FROM devices WHERE hash = ?", (_hash(token),)).fetchone()
         if not row:
             raise Refused(401, "This PC is not linked. Type /register in Discord and link it again.")
         return row["discord"]
@@ -161,17 +163,16 @@ class Accounts:
 
     def list(self, discord: str) -> list[dict[str, Any]]:
         active = self.active(discord)
-        seen = self.db.execute("SELECT max(seen) FROM devices WHERE discord = ?", (discord,)).fetchone()[0]
         rows = self.db.execute("SELECT * FROM accounts WHERE discord = ? ORDER BY taken DESC", (discord,)).fetchall()
-        return [self._summary(row, row["key"] == active, seen) for row in rows]
+        return [self._summary(row, row["key"] == active) for row in rows]
 
     @staticmethod
-    def _summary(row: sqlite3.Row, active: bool, seen: int | None) -> dict[str, Any]:
+    def _summary(row: sqlite3.Row, active: bool) -> dict[str, Any]:
         data = json.loads(gzip.decompress(row["data"]))
         bank, quests = data.get("bank"), data.get("quests")
         bank_seen = _number(bank.get("lastSeenTimestamp")) if isinstance(bank, dict) else None
         return {
-            "rsn": row["rsn"], "active": active, "taken": row["taken"], "uploader_seen": seen,
+            "rsn": row["rsn"], "active": active, "taken": row["taken"],
             "type": data.get("accountTypeName"), "total_level": _number(data.get("totalLevel")),
             "combat_level": _number(data.get("combatLevel")),
             "quests_finished": _number(quests.get("finished")) if isinstance(quests, dict) else None,

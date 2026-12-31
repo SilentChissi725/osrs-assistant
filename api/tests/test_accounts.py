@@ -61,7 +61,23 @@ class StoreTest(unittest.TestCase):
         stored = gzip.decompress(self.store.db.execute("SELECT data FROM accounts").fetchone()[0])
         self.assertNotIn(b"Users", stored)
         self.assertNotIn(b"exportDirectory", stored)
+        # What the player does at this moment is private.
+        for name in ("location", "combat", "world", "gameState", "status"):
+            self.assertNotIn(name, json.loads(stored))
         self.assertIn(b"Slayer helmet (i)", stored)
+
+    def test_removes_the_online_times_of_the_first_version(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "accounts.db"
+            old = Accounts(path, lambda: self.now)
+            token = old.pair(old.new_code("1"))
+            old.db.execute("ALTER TABLE devices ADD COLUMN seen INTEGER NOT NULL DEFAULT 5")
+            old.db.close()
+            new = Accounts(path, lambda: self.now)
+            self.addCleanup(new.db.close)
+            self.assertEqual(new.device(token), "1")
+            self.assertNotIn("seen", [row["name"] for row in new.db.execute("PRAGMA table_info(devices)")])
+            self.assertTrue(new.pair(new.new_code("1")))
 
     def test_old_data_does_not_replace_new_data(self):
         self.now += 100
@@ -178,7 +194,6 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
         good = gzip.compress(json.dumps(data()).encode())
         self.assertEqual((await self.send("wrong", good)).status, 401)
         self.assertEqual((await self.public.post("/v1/snapshot", data=good)).status, 401)
-        self.assertEqual((await self.public.get("/v1/health", headers={"Authorization": "Bearer x"})).status, 401)
         token = await self.link()
         self.assertEqual((await self.send(token, good[:-20])).status, 400)
         self.assertEqual((await self.send(token, b"{}")).status, 400)

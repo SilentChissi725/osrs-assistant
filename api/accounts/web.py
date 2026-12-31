@@ -94,10 +94,7 @@ def public_app(accounts: Accounts, clock: Callable[[], float] = time.monotonic) 
             print("A new account is linked", flush=True)
         return web.json_response(result)
 
-    async def health(request: web.Request) -> web.Response:
-        """With a token, this is the "still online" message of the uploader."""
-        if "Authorization" in request.headers:
-            accounts.device(token(request))
+    async def health(_: web.Request) -> web.Response:
         return web.json_response({"ok": True})
 
     app = web.Application(middlewares=[errors], client_max_size=MAX_PACKED)
