@@ -11,7 +11,7 @@ from aiohttp import ClientSession, TCPConnector
 from aiohttp.test_utils import TestClient, TestServer
 
 from accounts.store import Accounts, Refused
-from accounts.web import MAX_DATA, certificate, private_app, public_app
+from accounts.web import MAX_DATA, address_problem, certificate, private_app, public_app
 
 SAMPLE = json.loads((Path(__file__).parents[2] / "tests/samples/account-example.json").read_text("utf-8"))
 NOW = 1_798_700_000
@@ -154,6 +154,19 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
         accounts = await (await self.private.get("/accounts", params={"discord": "1"})).json()
         self.assertEqual([(a["rsn"], a["active"], a["type"], a["quests_finished"]) for a in accounts], [("Tester One", True, "ironman", 201)])
         self.assertEqual(await (await self.private.get("/accounts", params={"discord": "2"})).json(), [])
+
+    async def test_says_what_is_wrong_with_the_address(self):
+        for good in ("name.example.com", "name.example.com:12345", "10.0.0.2:28443"):
+            self.assertIsNone(address_problem(good))
+        for wrong, reason in {"": "is empty", "10.0.0.2": "needs a port", "https://name.example.com": "without https",
+                              "name example": "must look like", "name.example.com:": "must be a number", "name.example.com:284434": "must be a number"}.items():
+            self.assertIn(reason, address_problem(wrong), wrong)
+            client = TestClient(TestServer(private_app(self.store, wrong, "ab" * 32)))
+            await client.start_server()
+            self.addAsyncCleanup(client.close)
+            answer = await client.post("/register", json={"discord": "1"})
+            self.assertEqual(answer.status, 503)
+            self.assertIn(reason, (await answer.json())["error"])
 
     async def test_only_three_public_routes(self):
         for path in ("/accounts?discord=1", "/register", "/use", "/unlink", "/"):

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -70,6 +71,19 @@ func parseLink(text string) (link, error) {
 		return result, errors.New("the link text is not complete. Copy all of it")
 	}
 	return result, nil
+}
+
+// lookupPort finds the public port of a tunnel. playit.gg writes it in the DNS entry that Minecraft uses,
+// also for a tunnel that is not for Minecraft.
+func lookupPort(ctx context.Context, name string) (string, error) {
+	_, found, err := net.DefaultResolver.LookupSRV(ctx, "minecraft", "tcp", name)
+	if err != nil {
+		return "", err
+	}
+	if len(found) == 0 || found[0].Port == 0 {
+		return "", errors.New("the entry has no port")
+	}
+	return net.JoinHostPort(strings.TrimSuffix(found[0].Target, "."), fmt.Sprint(found[0].Port)), nil
 }
 
 // newClient trusts only the server with this certificate, whatever its address is.
@@ -137,11 +151,13 @@ type Uploader struct {
 	settings Settings
 	client   *http.Client
 	paused   map[string]time.Time
+	found    string // address with port, from the last lookup
 	sleep    func(context.Context, time.Duration)
+	lookup   func(context.Context, string) (string, error)
 }
 
 func NewUploader(folder, file string, say func(string)) *Uploader {
-	u := &Uploader{Folder: folder, File: file, Say: say, paused: map[string]time.Time{}, sleep: sleep}
+	u := &Uploader{Folder: folder, File: file, Say: say, paused: map[string]time.Time{}, sleep: sleep, lookup: lookupPort}
 	if data, err := os.ReadFile(file); err == nil && json.Unmarshal(data, &u.settings) == nil {
 		u.client = newClient(u.settings.Fingerprint)
 	}
@@ -162,6 +178,34 @@ func (u *Uploader) Linked() bool {
 	u.mutex.Lock()
 	defer u.mutex.Unlock()
 	return u.settings.Token != ""
+}
+
+// server gives the address with the port. If the address has none, it asks DNS and keeps the result
+// until the server does not answer. Thus a new port of the tunnel needs no new link.
+func (u *Uploader) server(ctx context.Context, address string) (string, error) {
+	if strings.Contains(address, ":") {
+		return address, nil
+	}
+	u.mutex.Lock()
+	found := u.found
+	u.mutex.Unlock()
+	if found != "" {
+		return found, nil
+	}
+	ctx, stop := context.WithTimeout(ctx, 15*time.Second)
+	defer stop()
+	found, err := u.lookup(ctx, address)
+	if err != nil {
+		return "", fmt.Errorf("cannot find the port of %s: %s", address, short(err))
+	}
+	u.setFound(found)
+	return found, nil
+}
+
+func (u *Uploader) setFound(address string) {
+	u.mutex.Lock()
+	u.found = address
+	u.mutex.Unlock()
 }
 
 func (u *Uploader) save() error {
@@ -185,12 +229,17 @@ func (u *Uploader) Link(ctx context.Context, text string) error {
 	if err != nil {
 		return err
 	}
+	u.setFound("")
+	server, err := u.server(ctx, parts.Address)
+	if err != nil {
+		return err
+	}
 	client := newClient(parts.Fingerprint)
 	body, _ := json.Marshal(map[string]string{"code": parts.Code})
 	var answer struct {
 		Token string `json:"token"`
 	}
-	if err := call(ctx, client, http.MethodPost, parts.Address, "/v1/pair", "", body, &answer); err != nil {
+	if err := call(ctx, client, http.MethodPost, server, "/v1/pair", "", body, &answer); err != nil {
 		var refused *serverError
 		if errors.As(err, &refused) {
 			return err
@@ -284,6 +333,10 @@ func (u *Uploader) Check(ctx context.Context) error {
 		u.Say("Not linked. Type /register in Discord")
 		return nil
 	}
+	server, err := u.server(ctx, settings.Address)
+	if err != nil {
+		return err
+	}
 	names := u.files()
 	if len(names) == 0 {
 		u.Say("No data from the plugin yet. Install Account Data Exporter in RuneLite and log in")
@@ -301,7 +354,7 @@ func (u *Uploader) Check(ctx context.Context) error {
 			u.sleep(ctx, betweenSend)
 		}
 		sent++
-		err = call(ctx, client, http.MethodPost, settings.Address, "/v1/snapshot", settings.Token, packed, nil)
+		err = call(ctx, client, http.MethodPost, server, "/v1/snapshot", settings.Token, packed, nil)
 		var refused *serverError
 		if errors.As(err, &refused) && refused.status != http.StatusUnauthorized && refused.status != http.StatusTooManyRequests && refused.status < 500 {
 			// The same data gets the same answer. Do not ask each minute.
@@ -326,7 +379,7 @@ func (u *Uploader) Check(ctx context.Context) error {
 		u.Say("Linked. " + strings.TrimSuffix(name, filepath.Ext(name)) + " sent at " + time.Now().Format("15:04"))
 	}
 	if sent == 0 {
-		if err := call(ctx, client, http.MethodGet, settings.Address, "/v1/health", settings.Token, nil, nil); err != nil {
+		if err := call(ctx, client, http.MethodGet, server, "/v1/health", settings.Token, nil, nil); err != nil {
 			return u.failed(settings.Token, err)
 		}
 		if len(names) > 0 {
@@ -343,6 +396,7 @@ func (u *Uploader) Check(ctx context.Context) error {
 func (u *Uploader) failed(token string, err error) error {
 	var refused *serverError
 	if !errors.As(err, &refused) {
+		u.setFound("") // The tunnel possibly has a new port.
 		return fmt.Errorf("no contact with the server (%s)", short(err))
 	}
 	if refused.status == http.StatusUnauthorized {

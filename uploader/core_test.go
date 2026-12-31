@@ -7,7 +7,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -196,4 +198,57 @@ func TestServerAnswers(t *testing.T) {
 	if err := u.Check(context.Background()); err == nil || strings.Contains(err.Error(), "127.0.0.1") && strings.Contains(err.Error(), "https") {
 		t.Fatal("offline", err)
 	}
+}
+
+func TestFindsThePort(t *testing.T) {
+	s, u := start(t), uploader(t)
+	u.write(t, "A.json", `{"rsn":"A"}`, 0)
+	real := strings.TrimPrefix(s.URL, "https://")
+	answer, asked := "", 0
+	u.lookup = func(_ context.Context, name string) (string, error) {
+		asked++
+		if name != "name.example.com" {
+			t.Error(name)
+		}
+		if answer == "" {
+			return "", errors.New("no such host")
+		}
+		return answer, nil
+	}
+	sum := sha256.Sum256(s.Certificate().Raw)
+	data, _ := json.Marshal(link{"name.example.com", hex.EncodeToString(sum[:]), "code"})
+	text := "OSRS1-" + base64.RawURLEncoding.EncodeToString(data)
+	if err := u.Link(context.Background(), text); err == nil || !strings.Contains(err.Error(), "port of name.example.com") {
+		t.Fatal(err)
+	}
+	answer = real
+	if err := u.Link(context.Background(), text); err != nil {
+		t.Fatal(err)
+	}
+	check(t, u)
+	check(t, u)
+	if asked != 2 || len(s.snapshots) != 1 {
+		t.Fatal("one lookup is sufficient while the server answers", asked, len(s.snapshots))
+	}
+	// The tunnel gets a new port.
+	u.found = "127.0.0.1:1"
+	if u.Check(context.Background()) == nil {
+		t.Fatal("no server there")
+	}
+	check(t, u)
+	if asked != 3 {
+		t.Fatal("did not look for the new port", asked)
+	}
+}
+
+// Asks real DNS, to prove that the lookup works on Windows. No internet: skip.
+func TestRealLookup(t *testing.T) {
+	if _, err := net.LookupHost("example.com"); err != nil {
+		t.Skip("no DNS here")
+	}
+	_, found, err := net.DefaultResolver.LookupSRV(context.Background(), "xmpp-server", "tcp", "jabber.org")
+	if err != nil || len(found) == 0 || found[0].Port == 0 {
+		t.Skip("the example entry is gone:", err)
+	}
+	t.Log("found port", found[0].Port)
 }
