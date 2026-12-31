@@ -5,10 +5,11 @@ export const UID = 99;
 export const GID = 100;
 
 export const PRICES = "/data/Prices";
+export const ACCOUNTS = "/data/Accounts";
 
 const MODEL_DIRECTORY = "/app";
 
-const PRIVATE_PREFIXES = ["DISCORD_", "OWNER_", "WIKI_"];
+const PRIVATE_PREFIXES = ["DISCORD_", "OWNER_", "WIKI_", "PUBLIC_"];
 
 /** The model server gets no Discord settings, because it does not need them. */
 export function modelEnvironment(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
@@ -54,6 +55,23 @@ export function pricesService(env: NodeJS.ProcessEnv): Service {
       APP_VERSION: env.APP_VERSION,
       WIKI_CONTACT: env.WIKI_CONTACT,
       PRICES_FOLDER: PRICES,
+    },
+  };
+}
+
+/** The account data. It is the only program that other computers can reach, so it gets no secrets. */
+export function accountsService(env: NodeJS.ProcessEnv): Service {
+  return {
+    name: "accounts",
+    command: "/usr/bin/python3",
+    args: ["-m", "accounts"],
+    cwd: "/opt/osrs/api",
+    env: {
+      PATH: env.PATH,
+      HOME: "/tmp",
+      PYTHONPATH: "/opt/osrs/python",
+      PUBLIC_ADDRESS: env.PUBLIC_ADDRESS,
+      ACCOUNTS_FOLDER: ACCOUNTS,
     },
   };
 }

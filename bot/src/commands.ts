@@ -1,0 +1,80 @@
+import {
+  ApplicationCommandOptionType as Option,
+  MessageFlags,
+  type ApplicationCommandDataResolvable,
+  type AutocompleteInteraction,
+  type ChatInputCommandInteraction,
+} from "discord.js";
+import { AccountProblem, accounts, accountText, listText, register, registerText, unlink, use } from "./accounts.js";
+import type { Config } from "./config.js";
+import { llmState } from "./llm.js";
+import { priceStatus } from "./prices.js";
+import { statusText } from "./status.js";
+
+const rsn = (description: string, required: boolean) =>
+  ({ name: "name", description, type: Option.String, required, autocomplete: true, maxLength: 12 }) as const;
+
+export const COMMANDS: ApplicationCommandDataResolvable[] = [
+  { name: "status", description: "Show if the OSRS Assistant works" },
+  { name: "register", description: "Link your RuneScape account, so that answers can use your levels, quests and bank" },
+  {
+    name: "account",
+    description: "Your linked RuneScape accounts",
+    options: [
+      { name: "list", description: "Show your linked accounts", type: Option.Subcommand },
+      {
+        name: "use",
+        description: "Select the account for answers",
+        type: Option.Subcommand,
+        options: [rsn("Player name. Empty: always the account that you played last", false)],
+      },
+      {
+        name: "unlink",
+        description: "Remove an account and delete all its data here",
+        type: Option.Subcommand,
+        options: [rsn("Player name", true)],
+      },
+    ],
+  },
+];
+
+async function answer(interaction: ChatInputCommandInteraction, config: Config, startedAt: Date): Promise<string> {
+  const user = interaction.user.id;
+  if (interaction.commandName === "status") {
+    const [llm, prices, list] = await Promise.all([llmState(config.llmUrl), priceStatus(), accounts(user).catch(() => undefined)]);
+    return statusText(llm, prices, accountText(list), config.version, startedAt);
+  }
+  if (interaction.commandName === "register") return registerText(await register(user));
+  const name = interaction.options.getString("name");
+  switch (interaction.options.getSubcommand()) {
+    case "use":
+      await use(user, name);
+      return name ? `I use **${name}** for your answers.` : "I use the account that you played last.";
+    case "unlink":
+      await unlink(user, name ?? "");
+      return `**${name}** is unlinked, and its data is deleted.`;
+    default:
+      return listText(await accounts(user));
+  }
+}
+
+/** Each reply is hidden: only the player who asks can see it. */
+export async function runCommand(interaction: ChatInputCommandInteraction, config: Config, startedAt: Date): Promise<void> {
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+  let text: string;
+  try {
+    text = await answer(interaction, config, startedAt);
+  } catch (error) {
+    if (!(error instanceof AccountProblem)) throw error;
+    text = `⚠️ ${error.message}`;
+  }
+  // A player name must not be able to mention people.
+  await interaction.editReply({ content: text, allowedMentions: { parse: [] } });
+}
+
+export async function suggestNames(interaction: AutocompleteInteraction): Promise<void> {
+  const start = interaction.options.getFocused().toLowerCase();
+  const list = await accounts(interaction.user.id).catch(() => []);
+  const names = list.map((account) => account.rsn).filter((name) => name.toLowerCase().startsWith(start));
+  await interaction.respond(names.slice(0, 25).map((name) => ({ name, value: name })));
+}

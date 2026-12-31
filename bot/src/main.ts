@@ -1,14 +1,10 @@
-import { Client, DiscordjsError, DiscordjsErrorCodes, Events, GatewayIntentBits, MessageFlags, type Guild } from "discord.js";
+import { Client, DiscordjsError, DiscordjsErrorCodes, Events, GatewayIntentBits } from "discord.js";
+import { COMMANDS, runCommand, suggestNames } from "./commands.js";
 import { readConfig } from "./config.js";
 import { beat, HEARTBEAT_MS } from "./heartbeat.js";
 import { llmState, type LlmState } from "./llm.js";
-import { priceStatus } from "./prices.js";
 import { answerProblem } from "./problems.js";
-import { statusText } from "./status.js";
 import { FATAL_EXIT } from "./supervisor.js";
-
-/** Commands of earlier versions of this bot that must not show in Discord any more. */
-const OLD_COMMANDS = ["osrs-voicetest"];
 
 const result = readConfig(process.env);
 if ("problems" in result) {
@@ -27,18 +23,11 @@ async function logLlmChange(): Promise<void> {
   lastLlmState = state;
 }
 
-async function registerCommands(guild: Guild): Promise<void> {
-  await guild.commands.create({ name: "status", description: "Show if the OSRS Assistant works" });
-  const existing = await guild.commands.fetch();
-  for (const command of existing.values()) {
-    if (OLD_COMMANDS.includes(command.name)) await command.delete();
-  }
-}
-
 client.once(Events.ClientReady, async (ready) => {
   try {
     const guild = await ready.guilds.fetch(config.guildId);
-    await registerCommands(guild);
+    // This also removes commands of earlier versions.
+    await guild.commands.set(COMMANDS);
     console.log(`Ready as ${ready.user.tag} in ${guild.name}. Version ${config.version}.`);
   } catch (error) {
     console.error(`Could not set up the commands: ${(error as Error).message}`);
@@ -55,12 +44,12 @@ client.once(Events.ClientReady, async (ready) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (!interaction.isChatInputCommand() || interaction.commandName !== "status") return;
+  if (!interaction.isChatInputCommand() && !interaction.isAutocomplete()) return;
   try {
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    await interaction.editReply(statusText(await llmState(config.llmUrl), await priceStatus(), config.version, startedAt));
+    if (interaction.isAutocomplete()) await suggestNames(interaction);
+    else await runCommand(interaction, config, startedAt);
   } catch (error) {
-    console.error(answerProblem("status", error));
+    console.error(answerProblem(interaction.commandName, error));
   }
 });
 client.on(Events.Error, (error) => console.error(`Discord error: ${error.message}`));

@@ -1,0 +1,59 @@
+name: Windows uploader
+
+# A pull request tests the uploader. A merge into main that changes it also publishes OSRS-Uploader.exe.
+on:
+  pull_request:
+    paths: [uploader/**, api/**, tests/test_link.sh, .github/workflows/uploader.yml]
+  push:
+    branches: [main]
+    paths: [uploader/**, api/**, tests/test_link.sh, .github/workflows/uploader.yml]
+
+concurrency:
+  group: uploader-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q -r api/requirements.txt
+      - run: cd uploader && go vet . && go test ./...
+      - name: The uploader and the server together
+        run: PYTHON=/tmp/venv/bin/python bash tests/test_link.sh
+
+  windows:
+    needs: link
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: uploader
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - run: go vet . && go test -v ./...
+      - run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o OSRS-Uploader.exe .
+      - name: The program starts and continues to run
+        run: |
+          ./OSRS-Uploader.exe & program=$!
+          sleep 5
+          kill -0 $program
+          kill $program
+      - name: Publish
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet HEAD^ HEAD -- .; then echo "The uploader did not change"; exit 0; fi
+          sum="$(sha256sum OSRS-Uploader.exe | cut -d' ' -f1)"
+          gh release create "uploader-${{ github.run_number }}" OSRS-Uploader.exe --target "$GITHUB_SHA" --latest \
+            --title "Uploader ${{ github.run_number }}" \
+            --notes "Windows program that sends the data of the RuneLite plugin Account Data Exporter to the OSRS Assistant. It only reads the files of the plugin. SHA-256: $sum"

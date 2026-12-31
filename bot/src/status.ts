@@ -7,13 +7,14 @@ const LLM_TEXT: Record<LlmState, string> = {
   offline: "❌ Language model: no answer. Look at the container log, lines that start with [model]",
 };
 
-export function statusText(llm: LlmState, prices: PriceStatus | undefined, version: string, startedAt: Date): string {
+export function statusText(llm: LlmState, prices: PriceStatus | undefined, account: string, version: string, startedAt: Date): string {
   return [
     "**OSRS Assistant**",
     "✅ Discord: connected",
     LLM_TEXT[llm],
     priceText(prices),
-    "🚧 Wiki and account data: not built yet",
+    account,
+    "🚧 Wiki: not built yet",
     `Version ${version}, started <t:${Math.floor(startedAt.getTime() / 1000)}:R>`,
   ].join("\n");
 }

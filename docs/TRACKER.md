@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M0 is closed. M1 is next
-- **State:** the container runs on the server, `/status` is green and the update button works. The GPU hand-over with the "Windows 11" machine works. `OSRS_Assistant` is the only OSRS folder and holds `Models` and `Wiki/start-copy` (36,470 pages, 0 damaged). Reconnect in voice is fixed, but not proven with Discord (issue 4)
-- **Next step:** `price-log` is merged, but its build failed because of issue 8, thus it was not published. Owner merges `fix-build-and-shared-token`, resets the bot token (issue 7), updates the container and sends `/status`. Check that the log fills back to 1 October (see Q9). Then build the API and the database. Do not ask the owner for a different voice test before M4
+- **State:** version `7a30f9a` runs on the server with its own Discord application "Wise Old Man". The price log works and fills back to 1 October. Built and tested here: account service (`api`), Windows uploader (`uploader`), `/register`, `/account`
+- **Next step:** owner merges `m1-accounts`, adds the fields "Upload port" and "Upload address" to the container (home IP first), and links his own account. Then the playit.gg TCP tunnel for friends. Then hiscores. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -32,8 +32,8 @@ Read this file at the start of each work session. Update it at the end of each w
 | Q4 | Where is the data on Unraid? | M0 | `/mnt/user/appdata/OSRS_Assistant`. Cache preferred, overflow to the array. "Exclusive access" is not possible with overflow, see risk R7 |
 | Q5 | Does the owner accept the backup wake method in risk R4, if it is necessary? | M4 | |
 | Q8 | The virtual machine "Windows 11" is set to use the RTX 2000E. Does the owner still need that? The bot and the machine cannot use the card at the same time | M0 | Owner wants the A2000 for the machine. **Not safe now:** the A2000 is in one IOMMU group with the SATA controller, both NVMe drives, a USB controller and the network card. The cards cannot change slots (one is dual slot). Answer: the machine keeps the RTX 2000E and takes turns with the bot. It is used rarely, for game streaming (Sunshine and Moonlight) |
-| Q9 | Does `/1h?timestamp=` of the price API v2 give old hours? A web tool got the newest hour for each time, but that tool possibly removes the time from the address | M1 | Asked on 2026-12-31. The owner runs a check on the server |
-| Q6 | Does the existing bot already run a different program? | M0 | No. It was made for this project and is not used |
+| Q9 | Does `/1h?timestamp=` of the price API v2 give old hours? A web tool got the newest hour for each time, but that tool possibly removes the time from the address | M1 | Yes. The server saved 68 old hours in the first 4 minutes, each with the correct time |
+| Q6 | Does the existing bot already run a different program? | M0 | Yes, known since 2026-12-31: the owner's game bot, which creates, starts and stops Docker containers. The OSRS Assistant gets its own Discord application |
 
 ## Tasks
 
@@ -59,13 +59,14 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Decide: continue with voice
 
 ### M1 Account data and price log
-- [ ] API and database
-- [ ] Gateway, certificate and playit.gg HTTPS tunnel
-- [ ] Pairing and tokens
-- [ ] Windows uploader
-- [ ] `/register`, `/account`, `/status`
+- [x] API and database (16 tests)
+- [x] Certificate with fingerprint in the link text
+- [x] Pairing and tokens
+- [ ] Windows uploader. Built, tested against the server on Linux. Not proven on a real Windows PC
+- [ ] `/register`, `/account`, `/status` with real Discord
+- [ ] playit.gg TCP tunnel for friends
 - [ ] Hiscores: boss kills and raid clears
-- [ ] Hourly price log, with fill of missed hours. Built, 12 tests pass with a false price server. Not proven on the server
+- [ ] Hourly price log, with fill of missed hours. Works on the server since 2026-12-31. Still to do: 7 days with no missing hour, after one planned stop
 - [ ] Hour log back to 1 October 2026
 - [ ] Test with two players
 
@@ -127,7 +128,7 @@ States: open, fixed, watching.
 | 4 | "The operation was aborted" after `/osrs-voicetest reconnect` | Voice test bot | 1 | Our error. `disconnect()` in the discord.js library erases the channel ID, thus `rejoin()` asked for no channel | | Give the channel ID to `rejoin()`. Test in `bot/src/reconnect.test.ts` fails without the fix. The real bot must use the same function | watching. Not proven with Discord. Check in M4 |
 | 5 | `unknown device: GPU-...`, container does not start. `RmInitAdapter failed (0x22:0x51:884)` in `dmesg` | NVIDIA driver on the server | 1 | The driver stops the RTX 2000E when no program uses it. The next start of the card sometimes fails. Other Unraid users report the same code. `/boot/config/go` has `nvidia-smi -pm 1` since 2026-11-23 and the server started on 2026-12-02, thus the setting was lost after the start. Probable reason, not proven: the VM used the card, and that resets the setting | | `nvidia-smi -i ID -pm 1` (persistence mode). Then the container started. The hand-over script turns it on again after each VM. If this symptom comes back without a VM, the reason above is wrong | watching |
 | 6 | `error while loading shared libraries: libllama-server-impl.so` | Our container | 1 | Our error. The official image finds its libraries only from the folder `/app`, and we started it from a different folder. The image test accepted an error line as "started" | | Start the model in `/app`. The image test now runs the model server with `--version` and refuses library errors. It fails without the fix | fixed. Model ready on the server in 8 s |
-| 7 | `/status` shows "Something went wrong. The admin can see details in the bot log", and our log shows `Unknown interaction` | Discord | 1 | That text is not in our code and not in the code of the earlier bot. Thus a different program uses the same bot token and answered first. We do not know which program | | Owner resets the token, so that only our container has it. The log now explains this case | open |
+| 7 | `/status` shows "Something went wrong. The admin can see details in the bot log", and our log shows `Unknown interaction` | Discord | 1 | That text is not in our code and not in the code of the earlier bot. The owner's game bot uses the same bot token, also has `/status`, and answered first | | Our bot gets its own Discord application and token. No reset is necessary, because both programs belong to the owner. The log now explains this case | open |
 | 8 | The build of `main` fails at "Try the image", but the same code passed before | `tests/test_image.sh` | 1 | Our error. `docker logs` with `grep -q` and `pipefail`: the first match closes the pipe, docker fails, and the test says "absent". A check with `!` could pass although the bad text was there | | Read the full log first, then search. Shown with a false docker | watching |
 
 ## Session notes
@@ -158,6 +159,9 @@ States: open, fixed, watching.
 | 2026-12-30 | Publish images in the Docker format, not as a single OCI manifest | Unraid 7.1.4 does not ask for single OCI manifests and then shows "not available" |
 | 2026-12-31 | Start the wiki copy from the earlier bot's copy | It is complete up to 2026-11-10, says its log. This puts less load on the wiki (risk R3) |
 | 2026-12-31 | One OSRS folder in appdata: `OSRS_Assistant`, with `Models`, `Prices`, `Wiki`, `Accounts` | Owner's request |
+| 2026-12-31 | The OSRS Assistant has its own Discord application. One token for each program | Two programs with one token both get each command, and can put the other out of a voice channel |
+| 2026-12-31 | The server makes its own certificate, and the link text has its fingerprint. TCP tunnel, no Caddy, no domain name. This replaces the decision of 2026-12-29 | Fewer parts, works at home without a tunnel, and no other server can take its place |
+| 2026-12-31 | The uploader uses only the standard library of Go and functions of Windows | No outside code in a program that friends install |
 
 ## Measurements
 

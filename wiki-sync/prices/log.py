@@ -56,6 +56,7 @@ class PriceLog:
         self.problem = None
         try:
             self._current()
+            self.report()  # Before the old hours, because those can take hours
             self._fill()
         except PriceError as error:
             self.problem = str(error)

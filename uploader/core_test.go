@@ -1,0 +1,199 @@
+package main
+
+import (
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+type server struct {
+	*httptest.Server
+	snapshots []map[string]any
+	online    int
+	code      int // answer for snapshots
+}
+
+func start(t *testing.T) *server {
+	s := &server{code: 200}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/pair", func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"token":"secret"}`)
+	})
+	mux.HandleFunc("POST /v1/snapshot", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret" {
+			t.Error("no token")
+		}
+		if s.code != 200 {
+			w.WriteHeader(s.code)
+			io.WriteString(w, `{"error":"refused text"}`)
+		}
+		reader, err := gzip.NewReader(r.Body)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		var data map[string]any
+		json.NewDecoder(reader).Decode(&data)
+		s.snapshots = append(s.snapshots, data)
+		if s.code == 200 {
+			io.WriteString(w, `{}`)
+		}
+	})
+	mux.HandleFunc("GET /v1/health", func(w http.ResponseWriter, r *http.Request) { s.online++; io.WriteString(w, `{}`) })
+	s.Server = httptest.NewTLSServer(mux)
+	t.Cleanup(s.Close)
+	return s
+}
+
+func (s *server) text(fingerprint string) string {
+	if fingerprint == "" {
+		sum := sha256.Sum256(s.Certificate().Raw)
+		fingerprint = hex.EncodeToString(sum[:])
+	}
+	data, _ := json.Marshal(link{strings.TrimPrefix(s.URL, "https://"), fingerprint, "code"})
+	return "OSRS1-" + base64.RawURLEncoding.EncodeToString(data)
+}
+
+type setup struct {
+	*Uploader
+	last string
+}
+
+func uploader(t *testing.T) *setup {
+	folder := t.TempDir()
+	s := &setup{}
+	s.Uploader = NewUploader(folder, filepath.Join(t.TempDir(), "a", "settings.json"), func(text string) { s.last = text })
+	s.sleep = func(context.Context, time.Duration) {}
+	return s
+}
+
+func (s *setup) write(t *testing.T, name, content string, age time.Duration) {
+	path := filepath.Join(s.Folder, name)
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	when := time.Now().Add(-age)
+	os.Chtimes(path, when, when)
+}
+
+func check(t *testing.T, u *setup) {
+	t.Helper()
+	if err := u.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSendsOnlyRealChanges(t *testing.T) {
+	s, u := start(t), uploader(t)
+	account := `{"rsn":"A","timestamp":%,"fps":50,"animation":{"x":1},"exportDirectory":"C:\\Users\\me","totalXp":4611686018427387905}`
+	u.write(t, "A.json", strings.Replace(account, "%", "1", 1), time.Hour)
+	u.write(t, "Old alt.json", `{"rsn":"Old alt"}`, 48*time.Hour)
+	u.write(t, "latest.json", `{"rsn":"latest"}`, 0)
+	before, _ := os.ReadFile(filepath.Join(u.Folder, "A.json"))
+	if err := u.Link(context.Background(), " `"+s.text("")+"`\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	check(t, u)
+	if len(s.snapshots) != 1 || s.snapshots[0]["rsn"] != "A" {
+		t.Fatal("only the account that was played last must be sent", s.snapshots)
+	}
+	for _, name := range removed {
+		if _, found := s.snapshots[0][name]; found {
+			t.Error(name, "was sent")
+		}
+	}
+	u.write(t, "A.json", strings.Replace(account, "%", "2", 1), 0)
+	check(t, u)
+	if len(s.snapshots) != 1 || s.online != 1 {
+		t.Fatal("only the time changed: send only the online message", len(s.snapshots), s.online)
+	}
+	u.write(t, "A.json", strings.Replace(account, "905", "906", 1), 0)
+	u.write(t, "A.json", strings.Replace(strings.Replace(account, "905", "906", 1), "%", "3", 1), 0)
+	u.write(t, "Old alt.json", `{"rsn":"Old alt","totalXp":1}`, 0)
+	check(t, u)
+	if len(s.snapshots) != 3 {
+		t.Fatal("both changed accounts must be sent, also after a small change of a large number", len(s.snapshots))
+	}
+	again := NewUploader(u.Folder, u.File, u.Say)
+	again.Check(context.Background())
+	if len(s.snapshots) != 3 || !again.Linked() {
+		t.Fatal("a new start must not send again")
+	}
+	if len(before) == 0 {
+		t.Fatal()
+	}
+	entries, _ := os.ReadDir(u.Folder)
+	if len(entries) != 3 {
+		t.Fatal("the uploader wrote in the folder of the plugin")
+	}
+}
+
+func TestRefusesADifferentServer(t *testing.T) {
+	s, u := start(t), uploader(t)
+	if err := u.Link(context.Background(), s.text(strings.Repeat("ab", 32))); err == nil || u.Linked() {
+		t.Fatal("linked to a server with a different certificate", err)
+	}
+}
+
+func TestLinkTextProblems(t *testing.T) {
+	u := uploader(t)
+	for _, text := range []string{"", "hello", "OSRS1-", "OSRS1-abc", "OSRS1-e30"} {
+		if err := u.Link(context.Background(), text); err == nil {
+			t.Error("accepted", text)
+		}
+	}
+}
+
+func TestAHalfWrittenFileWaits(t *testing.T) {
+	s, u := start(t), uploader(t)
+	u.write(t, "A.json", `{"rsn":"A"`, 0)
+	if err := u.Link(context.Background(), s.text("")); err != nil {
+		t.Fatal(err)
+	}
+	check(t, u)
+	u.write(t, "A.json", `{"rsn":"A"}`, 0)
+	check(t, u)
+	if len(s.snapshots) != 1 {
+		t.Fatal(len(s.snapshots))
+	}
+}
+
+func TestServerAnswers(t *testing.T) {
+	s, u := start(t), uploader(t)
+	u.write(t, "A.json", `{"rsn":"A"}`, 0)
+	if err := u.Link(context.Background(), s.text("")); err != nil {
+		t.Fatal(err)
+	}
+	s.code = 500
+	if u.Check(context.Background()) == nil {
+		t.Fatal("a server problem must cause a longer wait")
+	}
+	s.code = 409
+	check(t, u)
+	check(t, u)
+	if len(s.snapshots) != 2 {
+		t.Fatal("refused data was sent again at once", len(s.snapshots))
+	}
+	s.code = 401
+	u.paused = map[string]time.Time{}
+	check(t, u)
+	if u.Linked() || !strings.HasPrefix(u.last, "Not linked any more") {
+		t.Fatal("still linked", u.last)
+	}
+	s.Close()
+	u.settings.Token = "secret"
+	if err := u.Check(context.Background()); err == nil || strings.Contains(err.Error(), "127.0.0.1") && strings.Contains(err.Error(), "https") {
+		t.Fatal("offline", err)
+	}
+}
