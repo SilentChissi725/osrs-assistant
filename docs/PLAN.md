@@ -260,6 +260,10 @@ The bot can also show the original image in a Discord answer. For a map, this is
 | Full daily history of each item | One time, slowly | 1 for each item |
 
 - Never delete or change a price that is in the log. Write the source with each row.
+- Save each hour in its own small file. After the end of a month, put its hours in one file, compare the two, and only then remove the small files.
+- The answer of `/1h` contains the hour that it is for. Refuse an answer for a different hour. Without this check, old hours can get new prices.
+- `/1h` gives an hour only some time after its end. Try again each 10 minutes.
+- Save `/latest` each hour too. Nobody can get it again later.
 - The full daily history makes "all-time low" correct from the first day. Without it, "all-time" means only the time since our log started.
 - Say the age of a price if it is more than 3 hours.
 - Hardcore Worlds have separate prices. Do not mix them.

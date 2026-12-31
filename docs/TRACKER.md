@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M0 is closed. M1 is next
-- **State:** the container runs on the server and `/status` is green. The GPU hand-over with the "Windows 11" machine works. `OSRS_Assistant` holds only `Models`. Reconnect in voice is fixed, but not proven with Discord (issue 4)
-- **Next step:** owner moves the old wiki copy to `OSRS_Assistant/Wiki/start-copy`, then deletes `OSRS_Voice_Bot`. Then: test the update button, make persistence mode permanent (`/boot/config/go`), build M1 with the price log first. Do not ask the owner for a different voice test before M4
+- **State:** the container runs on the server, `/status` is green and the update button works. The GPU hand-over with the "Windows 11" machine works. `OSRS_Assistant` is the only OSRS folder and holds `Models` and `Wiki/start-copy` (36,470 pages, 0 damaged). Reconnect in voice is fixed, but not proven with Discord (issue 4)
+- **Next step:** owner merges `price-log`, updates the container and sends `/status`. Check that the log fills back to 1 October (see Q9). Then build the API and the database. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -32,6 +32,7 @@ Read this file at the start of each work session. Update it at the end of each w
 | Q4 | Where is the data on Unraid? | M0 | `/mnt/user/appdata/OSRS_Assistant`. Cache preferred, overflow to the array. "Exclusive access" is not possible with overflow, see risk R7 |
 | Q5 | Does the owner accept the backup wake method in risk R4, if it is necessary? | M4 | |
 | Q8 | The virtual machine "Windows 11" is set to use the RTX 2000E. Does the owner still need that? The bot and the machine cannot use the card at the same time | M0 | Owner wants the A2000 for the machine. **Not safe now:** the A2000 is in one IOMMU group with the SATA controller, both NVMe drives, a USB controller and the network card. The cards cannot change slots (one is dual slot). Answer: the machine keeps the RTX 2000E and takes turns with the bot. It is used rarely, for game streaming (Sunshine and Moonlight) |
+| Q9 | Does `/1h?timestamp=` of the price API v2 give old hours? A web tool got the newest hour for each time, but that tool possibly removes the time from the address | M1 | Asked on 2026-12-31. The owner runs a check on the server |
 | Q6 | Does the existing bot already run a different program? | M0 | No. It was made for this project and is not used |
 
 ## Tasks
@@ -44,12 +45,12 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Hourly timer for the update script: cancelled. Unraid makes the updates (D16)
 - [x] One Unraid container with the bot and the model. Tested here with the template code and update code of Unraid 7.1.4, and with a stand-in for llama.cpp
 - [x] Container works on the real server: `/status` is green
-- [ ] The update button works
+- [x] The update button works (version `29a1637`)
 - [x] GPU hand-over between the bot and a VM. 16 tests pass with false programs
 - [x] GPU hand-over works on the real server
 - [x] Remove the old installation
-- [ ] One OSRS folder in appdata: move the wiki copy, delete `OSRS_Voice_Bot`
-- [ ] Persistence mode stays on after a server restart
+- [x] One OSRS folder in appdata: move the wiki copy, delete `OSRS_Voice_Bot`
+- [x] Persistence mode stays on after a server restart. The line was already in `/boot/config/go`
 - [x] Docker Compose with the RTX 2000E selected by its GPU ID (configuration checked only)
 - [x] LLM check script
 - [x] Voice test bot
@@ -64,7 +65,7 @@ Read this file at the start of each work session. Update it at the end of each w
 - [ ] Windows uploader
 - [ ] `/register`, `/account`, `/status`
 - [ ] Hiscores: boss kills and raid clears
-- [ ] Hourly price log, with fill of missed hours
+- [ ] Hourly price log, with fill of missed hours. Built, 12 tests pass with a false price server. Not proven on the server
 - [ ] Hour log back to 1 October 2026
 - [ ] Test with two players
 
@@ -124,7 +125,7 @@ States: open, fixed, watching.
 | 2 | Voice keys can show in logs | Voice, discord.js library | 0 (found in source code) | Debug messages contain session data | | Never print debug messages. Only count them | watching |
 | 3 | Containers cannot reach the LLM | llama.cpp | 0 (found in documents) | New versions use port 9931 as default | | Port 8080 is set in `bot/src/services.ts` | fixed |
 | 4 | "The operation was aborted" after `/osrs-voicetest reconnect` | Voice test bot | 1 | Our error. `disconnect()` in the discord.js library erases the channel ID, thus `rejoin()` asked for no channel | | Give the channel ID to `rejoin()`. Test in `bot/src/reconnect.test.ts` fails without the fix. The real bot must use the same function | watching. Not proven with Discord. Check in M4 |
-| 5 | `unknown device: GPU-...`, container does not start. `RmInitAdapter failed (0x22:0x51:884)` in `dmesg` | NVIDIA driver on the server | 1 | The driver stops the RTX 2000E when no program uses it. The next start of the card sometimes fails. Other Unraid users report the same code | | `nvidia-smi -i ID -pm 1` (persistence mode). Then the container started. Not permanent yet: make a User Script for the array start | watching |
+| 5 | `unknown device: GPU-...`, container does not start. `RmInitAdapter failed (0x22:0x51:884)` in `dmesg` | NVIDIA driver on the server | 1 | The driver stops the RTX 2000E when no program uses it. The next start of the card sometimes fails. Other Unraid users report the same code. `/boot/config/go` has `nvidia-smi -pm 1` since 2026-11-23 and the server started on 2026-12-02, thus the setting was lost after the start. Probable reason, not proven: the VM used the card, and that resets the setting | | `nvidia-smi -i ID -pm 1` (persistence mode). Then the container started. The hand-over script turns it on again after each VM. If this symptom comes back without a VM, the reason above is wrong | watching |
 | 6 | `error while loading shared libraries: libllama-server-impl.so` | Our container | 1 | Our error. The official image finds its libraries only from the folder `/app`, and we started it from a different folder. The image test accepted an error line as "started" | | Start the model in `/app`. The image test now runs the model server with `--version` and refuses library errors. It fails without the fix | fixed. Model ready on the server in 8 s |
 
 ## Session notes
@@ -168,6 +169,7 @@ States: open, fixed, watching.
 | 2026-12-29 | Voice receive, 1 speaker | 483 packets, 0 decode errors, 2 decryption failures (0.41%). Recording is clear | Less than 1% bad |
 | 2026-12-31 | Container on the server, version `3a5e486` | Model ready after 8 s. RTX 2000E: 7385 MiB used | |
 | 2026-12-31 | GPU hand-over on the server | Bot stopped at 01:18:21, VM started. VM stopped at 01:20:56, bot runs again at 01:20:59 | |
+| 2026-12-31 | Size of the price log, random test data | One month: 32 MB in one file, 49 MB in small files. Joining a month: 3 s, 0.7 GB of memory | |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |

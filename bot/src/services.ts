@@ -4,6 +4,8 @@ import type { Service } from "./supervisor.js";
 export const UID = 99;
 export const GID = 100;
 
+export const PRICES = "/data/Prices";
+
 const MODEL_DIRECTORY = "/app";
 
 const PRIVATE_PREFIXES = ["DISCORD_", "OWNER_", "WIKI_"];
@@ -35,6 +37,24 @@ export function modelService(env: NodeJS.ProcessEnv): Service {
       "--alias osrs --host 127.0.0.1 --port 8080 -np 1 -ngl all --fit off --reasoning off --no-mmproj"
     ).split(" "),
     env: modelEnvironment(env),
+  };
+}
+
+/** The price log. It gets the contact for the wiki, but no Discord settings. */
+export function pricesService(env: NodeJS.ProcessEnv): Service {
+  return {
+    name: "prices",
+    command: "/usr/bin/python3",
+    args: ["-m", "prices"],
+    cwd: "/opt/osrs/wiki-sync",
+    env: {
+      PATH: env.PATH,
+      HOME: "/tmp",
+      PYTHONPATH: "/opt/osrs/python",
+      APP_VERSION: env.APP_VERSION,
+      WIKI_CONTACT: env.WIKI_CONTACT,
+      PRICES_FOLDER: PRICES,
+    },
   };
 }
 
