@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M0 is closed. M1 is next
-- **State:** both models run on the RTX 2000E. The updater works on the server. Voice receive works with encryption: the owner says that the recording is clear. Reconnect is fixed, but not proven with Discord (issue 4)
-- **Next step:** owner follows `README.md`, one step at a time. Part 1 and Part 2 are done. The code is in `/mnt/user/appdata/OSRS_Assistant/app`. The container is on the Unraid Docker page and the bot is online. The model is ready in version `3a5e486`, and the package on GitHub is public. `/status` is green. Now: merge `gpu-handover`, run its installer, then try one full turn with the "Windows 11" machine. Check the update button. Make persistence mode permanent (`/boot/config/go`). Then remove the old folders `app`, `keys`, `updater`, `VoiceTest` (the owner agrees; keep `Models`) and the deploy key on GitHub. Then build M1, first the price log (needs the answer to Q3). Do not ask the owner for a different voice test before M4
+- **State:** the container runs on the server and `/status` is green. The GPU hand-over with the "Windows 11" machine works. `OSRS_Assistant` holds only `Models`. Reconnect in voice is fixed, but not proven with Discord (issue 4)
+- **Next step:** owner moves the old wiki copy to `OSRS_Assistant/Wiki/start-copy`, then deletes `OSRS_Voice_Bot`. Then: test the update button, make persistence mode permanent (`/boot/config/go`), build M1 with the price log first. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -46,8 +46,10 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Container works on the real server: `/status` is green
 - [ ] The update button works
 - [x] GPU hand-over between the bot and a VM. 16 tests pass with false programs
-- [ ] GPU hand-over works on the real server
-- [ ] Remove the old installation
+- [x] GPU hand-over works on the real server
+- [x] Remove the old installation
+- [ ] One OSRS folder in appdata: move the wiki copy, delete `OSRS_Voice_Bot`
+- [ ] Persistence mode stays on after a server restart
 - [x] Docker Compose with the RTX 2000E selected by its GPU ID (configuration checked only)
 - [x] LLM check script
 - [x] Voice test bot
@@ -67,12 +69,12 @@ Read this file at the start of each work session. Update it at the end of each w
 - [ ] Test with two players
 
 ### M2 Wiki copy
-- [ ] First download with resume
+- [ ] Check the start copy, then download only changed pages. Full download with resume as backup
 - [ ] Page processing and data tables
 - [ ] Weekly update and monthly check
 - [ ] Search
 - [ ] Tables: gear by slot, money making methods
-- [ ] Search test with 40 questions
+- [ ] Search test with the 42 questions in `tests/questions/search.yaml`. First check the page names
 
 ### M3 Text answers
 - [ ] Player card
@@ -84,9 +86,10 @@ Read this file at the start of each work session. Update it at the end of each w
 - [ ] Model test. Owner selects the model
 
 ### M4 Voice
+- [ ] Collect real recordings of the wake phrase and of normal talk. The players must agree
 - [ ] Train the wake phrase detector
 - [ ] STT with OSRS word list
-- [ ] TTS
+- [ ] TTS. Listen to each name in `names/pronunciation.yaml`
 - [ ] `/join`, `/leave`, `/privacy`
 - [ ] Voice test with the real bot. Include the checks moved from M0: 2 speakers, 10 minutes, 1 reconnect
 
@@ -126,6 +129,7 @@ States: open, fixed, watching.
 
 ## Session notes
 
+- 2026-12-31: the owner has an earlier bot, `OSRS_Voice_Bot` ("JEV", Python, November 2026). Nobody used it with Discord. We read its code and notes, and ran its tests: 233 pass, 1 fails only because our workspace has no name lookup. We do not continue it: its voice part uses the Python library of risk R1 and was never tested with Discord. We keep the wiki copy, 42 search questions, the nicknames, the pronunciation list and the lessons in `PLAN.md` section 7 and risk R4. Its search score of 97.6% is for an index of 4,493 parts; the index on the server has 17,020 parts, thus the score does not apply to it. Its code is in `OSRS_Assistant/old-bot-review.tar.gz`
 - 2026-12-30: GitHub Actions had long delays. The owner built the image on the server from `main` with `docker build`. Unraid uses a local image if it has the correct name. After GitHub publishes, select "force update" one time.
 - A test must look for proof of success, not only for some output.
 - 2026-12-29: both models failed the ironman question. The prompt gave only the name of the account type. Rule for the player card: give the effect of a fact, not only its name. The check in `llm_bench.py` was also too weak (it accepted the word "cannot"). It is now strict.
@@ -149,6 +153,8 @@ States: open, fixed, watching.
 | 2026-12-30 | The model listens on `127.0.0.1` in the container and gets no Discord settings | Nothing outside the container can reach it |
 | 2026-12-31 | The bot stops before a VM with its card starts, and starts again after it. A libvirt hook does this (`deploy/unraid/gpu-handover.sh`). If the card is not free, the VM does not start | Owner: take turns. An automatic stop prevents a server freeze. While the VM runs, the price log has a gap; it fills the missed hours later |
 | 2026-12-30 | Publish images in the Docker format, not as a single OCI manifest | Unraid 7.1.4 does not ask for single OCI manifests and then shows "not available" |
+| 2026-12-31 | Start the wiki copy from the earlier bot's copy | It is complete up to 2026-11-10, says its log. This puts less load on the wiki (risk R3) |
+| 2026-12-31 | One OSRS folder in appdata: `OSRS_Assistant`, with `Models`, `Prices`, `Wiki`, `Accounts` | Owner's request |
 
 ## Measurements
 
@@ -161,6 +167,7 @@ States: open, fixed, watching.
 | 2026-12-29 | LLM check again, with the effect of the account type in the prompt | Gemma: 6 of 6, all answers correct when read. Mean 2.9 s | |
 | 2026-12-29 | Voice receive, 1 speaker | 483 packets, 0 decode errors, 2 decryption failures (0.41%). Recording is clear | Less than 1% bad |
 | 2026-12-31 | Container on the server, version `3a5e486` | Model ready after 8 s. RTX 2000E: 7385 MiB used | |
+| 2026-12-31 | GPU hand-over on the server | Bot stopped at 01:18:21, VM started. VM stopped at 01:20:56, bot runs again at 01:20:59 | |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |
