@@ -5,7 +5,7 @@ import {
   type AutocompleteInteraction,
   type ChatInputCommandInteraction,
 } from "discord.js";
-import { AccountProblem, accounts, accountText, listText, register, registerText, unlink, use } from "./accounts.js";
+import { AccountProblem, accounts, accountText, kills, killsText, listText, register, registerText, unlink, use } from "./accounts.js";
 import type { Config } from "./config.js";
 import { llmState } from "./llm.js";
 import { priceStatus } from "./prices.js";
@@ -22,6 +22,12 @@ export const COMMANDS: ApplicationCommandDataResolvable[] = [
     description: "Your linked RuneScape accounts",
     options: [
       { name: "list", description: "Show your linked accounts", type: Option.Subcommand },
+      {
+        name: "kills",
+        description: "Your boss kills and raids. Sends your player name to the official hiscores",
+        type: Option.Subcommand,
+        options: [rsn("Player name. Empty: the account for your answers", false)],
+      },
       {
         name: "use",
         description: "Select the account for answers",
@@ -47,6 +53,8 @@ async function answer(interaction: ChatInputCommandInteraction, config: Config, 
   if (interaction.commandName === "register") return registerText(await register(user));
   const name = interaction.options.getString("name");
   switch (interaction.options.getSubcommand()) {
+    case "kills":
+      return killsText(await kills(user, name));
     case "use":
       await use(user, name);
       return name ? `I use **${name}** for your answers.` : "I use the account that you played last.";

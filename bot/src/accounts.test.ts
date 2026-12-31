@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
-import { type Account, AccountProblem, accounts, accountText, listText, registerText, unlink } from "./accounts.js";
+import { type Account, AccountProblem, accounts, accountText, killsText, listText, registerText, unlink } from "./accounts.js";
 import { COMMANDS } from "./commands.js";
 
 const account: Account = {
@@ -26,6 +26,17 @@ test("the account list says what is absent", () => {
   assert.match(accountText([]), /none linked/);
   assert.match(accountText([account]), /✅ Account: Tester One/);
   assert.match(accountText(undefined), /❌/);
+});
+
+test("the kills fit in one message and say when they are from", () => {
+  const data = { kills: { Zulrah: 3, Vorkath: 1060 }, clues: { all: 40, hard: 40 }, rifts: 0, collections: 141 };
+  const text = killsText({ rsn: "Tester One", asked: 100, data, problem: null });
+  assert.match(text, /Vorkath: \*\*1,060\*\*\nZulrah: \*\*3\*\*\nClue scrolls: 40 hard\n/);
+  assert.match(text, /<t:100:R>/);
+  const all = Object.fromEntries(Array.from({ length: 75 }, (_, i) => [`Boss with a long name ${i}`.slice(0, 22), 1000 + i]));
+  assert.ok(killsText({ rsn: "Tester One", asked: 1, data: { ...data, kills: all }, problem: null }).length <= 2000);
+  assert.match(killsText({ rsn: "A", asked: null, data: null, problem: "no answer" }), /cannot get/);
+  assert.match(killsText({ rsn: "A", asked: 1, data: null, problem: null }), /not on the official hiscores/);
 });
 
 test("a refusal of the account service gives its text to the player", async () => {

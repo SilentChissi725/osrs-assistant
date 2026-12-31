@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import gzip
 import io
@@ -7,12 +8,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from aiohttp import ClientSession, TCPConnector
+from aiohttp import ClientSession, TCPConnector, web
 from aiohttp.test_utils import TestClient, TestServer
 
+from accounts import hiscores
 from accounts.store import Accounts, Refused
 from accounts.web import MAX_DATA, address_problem, certificate, private_app, public_app
 
+HISCORES = (Path(__file__).parents[2] / "tests/samples/hiscores-example.json").read_text("utf-8")
 SAMPLE = json.loads((Path(__file__).parents[2] / "tests/samples/account-example.json").read_text("utf-8"))
 NOW = 1_798_700_000
 
@@ -114,14 +117,16 @@ class StoreTest(unittest.TestCase):
         token = self.store.pair(self.store.new_code("1"))
         self.store.save("1", data("First"))
         self.store.save("1", data("Second"))
+        self.store.save_hiscores("first", {"kills": {}})
         self.store.unlink("1", "First")
+        self.store.save_hiscores("first", {"kills": {}})  # an answer that came too late
         with self.assertRaises(Refused):
             self.store.save("1", data("First", NOW + 60))
         self.store.pair(self.store.new_code("1"))
         self.store.save("1", data("First", NOW + 60))
         self.store.unlink("1", "First")
         self.store.unlink("1", "Second")
-        for table in ("accounts", "days", "devices", "users", "codes", "removed"):
+        for table in ("accounts", "days", "hiscores", "devices", "users", "codes", "removed"):
             self.assertEqual(self.store.db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 0, table)
         with self.assertRaises(Refused):
             self.store.device(token)
@@ -227,6 +232,85 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
             async with ClientSession(connector=TCPConnector(ssl=Fingerprint(b"0" * 32))) as client:
                 with self.assertRaises(ServerFingerprintMismatch):
                     await client.get(server.make_url("/v1/health"))
+
+
+
+class HiscoresTest(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.now = NOW
+        self.asked = []
+        self.answer = hiscores.read(HISCORES)
+        self.store = Accounts(":memory:", lambda: self.now)
+        self.store.save("1", data())
+        self.client = TestClient(TestServer(private_app(self.store, "", "", self.ask)))
+        await self.client.start_server()
+        self.addAsyncCleanup(self.client.close)
+
+    async def ask(self, rsn):
+        self.asked.append(rsn)
+        await asyncio.sleep(0.01)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+    async def kills(self, **query):
+        response = await self.client.get("/kills", params={"discord": "1", **query})
+        return response.status, await response.json()
+
+    def test_reads_the_real_format(self):
+        found = hiscores.read(HISCORES)
+        # Few kills have no rank (-1), but they count.
+        self.assertEqual(found["kills"], {"Barrows Chests": 250, "Chambers of Xeric": 1, "Vorkath": 60, "Zulrah": 3})
+        self.assertEqual(found["clues"], {"all": 40, "hard": 40})
+        self.assertEqual((found["rifts"], found["collections"]), (55, 120))
+        for wrong in ("", "<html>", "[]", '{"activities": 5}'):
+            with self.assertRaises(hiscores.NoAnswer):
+                hiscores.read(wrong)
+
+    async def test_asks_only_when_needed_and_one_time_each_day(self):
+        self.assertEqual(self.asked, [])
+        answers = await asyncio.gather(self.kills(), self.kills(rsn="tester one"))
+        self.assertEqual([a[1]["data"]["kills"]["Vorkath"] for a in answers], [60, 60])
+        self.now += 23 * 3600
+        await self.kills()
+        self.assertEqual(self.asked, ["Tester One"])
+        self.now += 3600
+        await self.kills()
+        self.assertEqual(len(self.asked), 2)
+
+    async def test_a_problem_keeps_the_old_kills(self):
+        await self.kills()
+        self.now += 2 * 86_400
+        self.answer = hiscores.NoAnswer("the hiscores do not answer")
+        _, answer = await self.kills()
+        self.assertEqual((answer["asked"], answer["problem"]), (NOW, "the hiscores do not answer"))
+        self.assertEqual(answer["data"]["kills"]["Zulrah"], 3)
+
+    async def test_not_on_the_hiscores_and_not_your_account(self):
+        self.answer = None
+        self.assertEqual((await self.kills())[1], {"rsn": "Tester One", "asked": NOW, "data": None, "problem": None})
+        self.assertEqual((await self.kills(discord="2", rsn="Tester One"))[0], 404)
+        self.assertEqual((await self.kills(discord="2"))[0], 404)
+        self.assertEqual(len(self.asked), 1)
+
+    async def test_the_request(self):
+        async def page(request):
+            names.append(request.query["player"])
+            return {"No One": web.Response(status=404), "Busy": web.Response(status=503)}.get(names[-1]) or web.Response(text=HISCORES)
+        names = []
+        app = web.Application()
+        app.router.add_get("/", page)
+        server = TestServer(app)
+        await server.start_server()
+        self.addAsyncCleanup(server.close)
+        url = str(server.make_url("/"))
+        self.assertEqual((await hiscores.fetch("A & b", url))["rifts"], 55)
+        self.assertEqual(names, ["A & b"])
+        self.assertIsNone(await hiscores.fetch("No One", url))
+        with self.assertRaises(hiscores.NoAnswer):
+            await hiscores.fetch("Busy", url)
+        with self.assertRaises(hiscores.NoAnswer):
+            await hiscores.fetch("x", "http://127.0.0.1:1/")
 
 
 if __name__ == "__main__":
