@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M0 is closed. M1 is next
-- **State:** the container runs on the server, `/status` is green and the update button works. The GPU hand-over with the "Windows 11" machine works. `OSRS_Assistant` is the only OSRS folder and holds `Models` and `Wiki/start-copy` (36,470 pages, 0 damaged). Reconnect in voice is fixed, but not proven with Discord (issue 4)
-- **Next step:** version `7a30f9a` with the price log is published. Owner makes a separate Discord application for the OSRS Assistant, puts its token in the container, updates the container and sends `/status`. Check that the log fills back to 1 October (see Q9). Then build the API and the database. Do not ask the owner for a different voice test before M4
+- **State:** version `7a30f9a` runs on the server with its own Discord application "Wise Old Man". The price log works and fills back to 1 October. Built and tested here: account service (`api`), Windows uploader (`uploader`), `/register`, `/account`
+- **Next step:** owner merges `m1-accounts`, adds the fields "Upload port" and "Upload address" to the container (home IP first), and links his own account. Then the playit.gg TCP tunnel for friends. Then hiscores. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -32,7 +32,7 @@ Read this file at the start of each work session. Update it at the end of each w
 | Q4 | Where is the data on Unraid? | M0 | `/mnt/user/appdata/OSRS_Assistant`. Cache preferred, overflow to the array. "Exclusive access" is not possible with overflow, see risk R7 |
 | Q5 | Does the owner accept the backup wake method in risk R4, if it is necessary? | M4 | |
 | Q8 | The virtual machine "Windows 11" is set to use the RTX 2000E. Does the owner still need that? The bot and the machine cannot use the card at the same time | M0 | Owner wants the A2000 for the machine. **Not safe now:** the A2000 is in one IOMMU group with the SATA controller, both NVMe drives, a USB controller and the network card. The cards cannot change slots (one is dual slot). Answer: the machine keeps the RTX 2000E and takes turns with the bot. It is used rarely, for game streaming (Sunshine and Moonlight) |
-| Q9 | Does `/1h?timestamp=` of the price API v2 give old hours? A web tool got the newest hour for each time, but that tool possibly removes the time from the address | M1 | Asked on 2026-12-31. The owner runs a check on the server |
+| Q9 | Does `/1h?timestamp=` of the price API v2 give old hours? A web tool got the newest hour for each time, but that tool possibly removes the time from the address | M1 | Yes. The server saved 68 old hours in the first 4 minutes, each with the correct time |
 | Q6 | Does the existing bot already run a different program? | M0 | Yes, known since 2026-12-31: the owner's game bot, which creates, starts and stops Docker containers. The OSRS Assistant gets its own Discord application |
 
 ## Tasks
@@ -59,13 +59,14 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Decide: continue with voice
 
 ### M1 Account data and price log
-- [ ] API and database
-- [ ] Gateway, certificate and playit.gg HTTPS tunnel
-- [ ] Pairing and tokens
-- [ ] Windows uploader
-- [ ] `/register`, `/account`, `/status`
+- [x] API and database (16 tests)
+- [x] Certificate with fingerprint in the link text
+- [x] Pairing and tokens
+- [ ] Windows uploader. Built, tested against the server on Linux. Not proven on a real Windows PC
+- [ ] `/register`, `/account`, `/status` with real Discord
+- [ ] playit.gg TCP tunnel for friends
 - [ ] Hiscores: boss kills and raid clears
-- [ ] Hourly price log, with fill of missed hours. Built, 12 tests pass with a false price server. Not proven on the server
+- [ ] Hourly price log, with fill of missed hours. Works on the server since 2026-12-31. Still to do: 7 days with no missing hour, after one planned stop
 - [ ] Hour log back to 1 October 2026
 - [ ] Test with two players
 
@@ -159,6 +160,8 @@ States: open, fixed, watching.
 | 2026-12-31 | Start the wiki copy from the earlier bot's copy | It is complete up to 2026-11-10, says its log. This puts less load on the wiki (risk R3) |
 | 2026-12-31 | One OSRS folder in appdata: `OSRS_Assistant`, with `Models`, `Prices`, `Wiki`, `Accounts` | Owner's request |
 | 2026-12-31 | The OSRS Assistant has its own Discord application. One token for each program | Two programs with one token both get each command, and can put the other out of a voice channel |
+| 2026-12-31 | The server makes its own certificate, and the link text has its fingerprint. TCP tunnel, no Caddy, no domain name. This replaces the decision of 2026-12-29 | Fewer parts, works at home without a tunnel, and no other server can take its place |
+| 2026-12-31 | The uploader uses only the standard library of Go and functions of Windows | No outside code in a program that friends install |
 
 ## Measurements
 

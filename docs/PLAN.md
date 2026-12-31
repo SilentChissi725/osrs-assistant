@@ -106,10 +106,9 @@ flowchart LR
     RL[RuneLite + plugin] --> F[(RSN.json)]
     F --> UP[Uploader]
   end
-  UP -- TLS through playit.gg --> GW[gateway]
+  UP -- TLS through playit.gg --> API
   subgraph UR[Unraid, Docker]
-    GW --> API[api]
-    API --> DB[(accounts.db)]
+    API[api] --> DB[(accounts.db)]
     WS[wiki-sync] --> WDB[(wiki.db)]
     API --> WDB
     API --> LLM[llm: llama.cpp]
@@ -124,8 +123,7 @@ One container on Unraid: `OSRS-Assistant`. Its image is the official llama.cpp i
 
 | Part | Function | GPU | Open to internet |
 |---|---|---|---|
-| `gateway` | TLS. Passes only the three upload routes. | No | Yes, through playit.gg |
-| `api` | Accounts, linking, search, answer logic | No | No |
+| `api` | Accounts, linking, search, answer logic | No | Only its three upload routes, with TLS, through playit.gg |
 | `llm` | llama.cpp server | Yes | No |
 | `speech` | Wake word, speech-to-text (STT), text-to-speech (TTS) | Yes, STT only | No |
 | `bot` | Discord commands and voice | No | Outgoing only |
@@ -157,7 +155,7 @@ The PCIe 3.0 x8 link slows model load at start. It has little effect on answer s
 5. The first upload links the RSN to that Discord user.
 6. The bot confirms the link and shows the RSN.
 
-The pairing string contains the address and the code. The tunnel is a playit.gg HTTPS tunnel with its own domain name. Caddy (the gateway) gets a normal certificate for that name. If this fails, use a TCP tunnel and put the certificate fingerprint in the pairing string.
+The pairing string contains the address, the code and the fingerprint of the server certificate. The server makes its own certificate one time. The uploader accepts only that certificate. Thus a simple playit.gg TCP tunnel is sufficient, and no gateway program or domain name is necessary. It also works at home without a tunnel.
 
 One Discord user can link more than one RSN. The active account is the one with the newest upload, unless the player selects one with `/account use`.
 
@@ -181,7 +179,7 @@ Limit: a player can edit their own file and send a false RSN. This is acceptable
 - Store only a hash of each token.
 - Accept schema 1.x. Ignore unknown fields. Refuse 2.x with a clear message.
 - Keep the newest snapshot, and one small daily summary of levels, XP and wealth.
-- `/unlink` deletes all data for that account.
+- `/account unlink` deletes all data for that account. The uploader cannot send it again until the player links again.
 
 ---
 

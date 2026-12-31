@@ -5,3 +5,6 @@
 !bot/src
 !wiki-sync
 wiki-sync/**/__pycache__
+!api
+api/**/__pycache__
+!tests/samples
