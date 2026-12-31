@@ -120,9 +120,9 @@ class WikiSync:
             if number % 40 == 0:
                 self.say(f"{self.work['done']} of {len(work)} pages downloaded")
 
-        names: list[tuple[str, str, str | None]] = []
-        for part in self.api.redirects():
-            names += part
+        if work:
+            self.say(f"All {len(work)} pages are downloaded. Now the other names of pages")
+        names = self.api.redirects()
         if len(names) < self.store.count("redirects") * 0.9:
             raise WikiProblem(f"the wiki listed only {len(names)} other names. The old ones stay")
         self.store.replace_redirects(names)

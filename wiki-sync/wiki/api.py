@@ -53,12 +53,13 @@ class WikiApi:
                 continue
             if not isinstance(answer, dict):
                 raise WikiProblem("the answer of the wiki has an unknown format")
-            code = (answer.get("error") or {}).get("code")
+            refusal = answer.get("error") or {}
+            code = refusal.get("code")
             if code in ("maxlag", "ratelimited", "readonly"):
                 problem = "the wiki is busy"
                 continue
             if code:
-                raise WikiProblem(f"the wiki refused the question ({code})")
+                raise WikiProblem(f"the wiki refused the question ({code}: {str(refusal.get('info'))[:200]})")
             return answer
         raise WikiProblem(problem)
 
@@ -85,14 +86,26 @@ class WikiApi:
             except (KeyError, TypeError, ValueError):
                 raise WikiProblem("the page list has an unknown format") from None
 
-    def redirects(self) -> Iterator[list[tuple[str, str, str | None]]]:
-        """Other names of articles: name, title of the article, heading in the article."""
-        for query in self._all({"generator": "allpages", "gapnamespace": "0", "gapfilterredir": "redirects",
-                                "gaplimit": "500", "redirects": "1"}):
-            try:
-                yield [(str(r["from"]), str(r["to"]), r.get("tofragment")) for r in query.get("redirects", [])]
-            except (KeyError, TypeError):
-                raise WikiProblem("the list of other names has an unknown format") from None
+    def redirects(self) -> list[tuple[str, str, str | None]]:
+        """Other names of articles: name, title of the article, heading in the article.
+
+        The wiki has no single list with both sides. One list has the ID and the name of each redirect,
+        the other has the ID and the article that it goes to.
+        """
+        names: dict[int, str] = {}
+        found: list[tuple[str, str, str | None]] = []
+        try:
+            for query in self._all({"list": "allpages", "apnamespace": "0", "apfilterredir": "redirects", "aplimit": "500"}):
+                names.update({int(p["pageid"]): str(p["title"]) for p in query.get("allpages", [])})
+            for query in self._all({"list": "allredirects", "arnamespace": "0", "arlimit": "500",
+                                    "arprop": "ids|title|fragment|interwiki"}):
+                for r in query.get("allredirects", []):
+                    # A redirect to a different wiki, or from a page that is not an article, is not a name.
+                    if int(r["fromid"]) in names and not r.get("interwiki"):
+                        found.append((names[int(r["fromid"])], str(r["title"]), r.get("fragment")))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            raise WikiProblem("the list of other names has an unknown format") from None
+        return found
 
     def texts(self, ids: list[int]) -> list[tuple[int, str, int, str, str]]:
         """ID, title, revision, time and text. A page that somebody deleted a moment ago is absent."""
