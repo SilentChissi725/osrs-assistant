@@ -6,7 +6,7 @@ Read this file at the start of each work session. Update it at the end of each w
 
 - **Milestone:** M0 is closed. M1 is next
 - **State:** the container runs on the server, `/status` is green and the update button works. The GPU hand-over with the "Windows 11" machine works. `OSRS_Assistant` is the only OSRS folder and holds `Models` and `Wiki/start-copy` (36,470 pages, 0 damaged). Reconnect in voice is fixed, but not proven with Discord (issue 4)
-- **Next step:** owner merges `price-log`, updates the container and sends `/status`. Check that the log fills back to 1 October (see Q9). Then build the API and the database. Do not ask the owner for a different voice test before M4
+- **Next step:** `price-log` is merged, but its build failed because of issue 8, thus it was not published. Owner merges `fix-build-and-shared-token`, resets the bot token (issue 7), updates the container and sends `/status`. Check that the log fills back to 1 October (see Q9). Then build the API and the database. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -127,6 +127,8 @@ States: open, fixed, watching.
 | 4 | "The operation was aborted" after `/osrs-voicetest reconnect` | Voice test bot | 1 | Our error. `disconnect()` in the discord.js library erases the channel ID, thus `rejoin()` asked for no channel | | Give the channel ID to `rejoin()`. Test in `bot/src/reconnect.test.ts` fails without the fix. The real bot must use the same function | watching. Not proven with Discord. Check in M4 |
 | 5 | `unknown device: GPU-...`, container does not start. `RmInitAdapter failed (0x22:0x51:884)` in `dmesg` | NVIDIA driver on the server | 1 | The driver stops the RTX 2000E when no program uses it. The next start of the card sometimes fails. Other Unraid users report the same code. `/boot/config/go` has `nvidia-smi -pm 1` since 2026-11-23 and the server started on 2026-12-02, thus the setting was lost after the start. Probable reason, not proven: the VM used the card, and that resets the setting | | `nvidia-smi -i ID -pm 1` (persistence mode). Then the container started. The hand-over script turns it on again after each VM. If this symptom comes back without a VM, the reason above is wrong | watching |
 | 6 | `error while loading shared libraries: libllama-server-impl.so` | Our container | 1 | Our error. The official image finds its libraries only from the folder `/app`, and we started it from a different folder. The image test accepted an error line as "started" | | Start the model in `/app`. The image test now runs the model server with `--version` and refuses library errors. It fails without the fix | fixed. Model ready on the server in 8 s |
+| 7 | `/status` shows "Something went wrong. The admin can see details in the bot log", and our log shows `Unknown interaction` | Discord | 1 | That text is not in our code and not in the code of the earlier bot. Thus a different program uses the same bot token and answered first. We do not know which program | | Owner resets the token, so that only our container has it. The log now explains this case | open |
+| 8 | The build of `main` fails at "Try the image", but the same code passed before | `tests/test_image.sh` | 1 | Our error. `docker logs` with `grep -q` and `pipefail`: the first match closes the pipe, docker fails, and the test says "absent". A check with `!` could pass although the bad text was there | | Read the full log first, then search. Shown with a false docker | watching |
 
 ## Session notes
 
