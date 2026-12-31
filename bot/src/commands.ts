@@ -10,6 +10,7 @@ import type { Config } from "./config.js";
 import { llmState } from "./llm.js";
 import { priceStatus } from "./prices.js";
 import { statusText } from "./status.js";
+import { askForUpdate, wikiStatus, wikiText } from "./wiki.js";
 
 const rsn = (description: string, required: boolean) =>
   ({ name: "name", description, type: Option.String, required, autocomplete: true, maxLength: 12 }) as const;
@@ -17,6 +18,14 @@ const rsn = (description: string, required: boolean) =>
 export const COMMANDS: ApplicationCommandDataResolvable[] = [
   { name: "status", description: "Show if the OSRS Assistant works" },
   { name: "register", description: "Link your RuneScape account, so that answers can use your levels, quests and bank" },
+  {
+    name: "wiki",
+    description: "The offline copy of the OSRS Wiki",
+    options: [
+      { name: "status", description: "Show the age of the wiki copy", type: Option.Subcommand },
+      { name: "update", description: "Look for changed pages now. Only for the owner of the bot", type: Option.Subcommand },
+    ],
+  },
   {
     name: "account",
     description: "Your linked RuneScape accounts",
@@ -47,10 +56,18 @@ export const COMMANDS: ApplicationCommandDataResolvable[] = [
 async function answer(interaction: ChatInputCommandInteraction, config: Config, startedAt: Date): Promise<string> {
   const user = interaction.user.id;
   if (interaction.commandName === "status") {
-    const [llm, prices, list] = await Promise.all([llmState(config.llmUrl), priceStatus(), accounts(user).catch(() => undefined)]);
-    return statusText(llm, prices, accountText(list), config.version, startedAt);
+    const [llm, prices, list, wiki] = await Promise.all([
+      llmState(config.llmUrl), priceStatus(), accounts(user).catch(() => undefined), wikiStatus(),
+    ]);
+    return statusText(llm, prices, accountText(list), wiki, config.version, startedAt);
   }
   if (interaction.commandName === "register") return registerText(await register(user));
+  if (interaction.commandName === "wiki") {
+    if (interaction.options.getSubcommand() === "status") return wikiText(await wikiStatus());
+    if (!config.ownerId || user !== config.ownerId) return "⚠️ Only the owner of the bot can start an update.";
+    await askForUpdate();
+    return "I look for changed pages in the next minute. `/wiki status` shows the progress.";
+  }
   const name = interaction.options.getString("name");
   switch (interaction.options.getSubcommand()) {
     case "kills":

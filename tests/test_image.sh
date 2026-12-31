@@ -33,10 +33,12 @@ check "the price log can write and read as user 99:100" '[[ $out == "log {179081
 wait_for "\[accounts\] Ready"; code=$?
 out="$(docker exec "$NAME" sh -c 'curl -sk https://127.0.0.1:8443/v1/health; curl -sk -o /dev/null -w " %{http_code}" "https://127.0.0.1:8443/accounts?discord=1"; stat -c " %a %u" /data/Accounts /data/Accounts/tls/key.pem' 2>&1)"
 check "the upload server answers with TLS, and its folder is private" '[ $code = 0 ] && [[ $out == *"\"ok\": true"*404*700\ 99*600\ 99* ]] || { echo "$out"; false; }'
+wait_for "\[wiki\] stopped. Correct the problem"; code=$?
+check "the wiki copy asks for the contact, and the bot can start an update" '[ $code = 0 ] && docker exec -u 99:100 "$NAME" sh -c "test -s /data/Wiki/pages.db && touch /data/Wiki/update-now"'
 # An error message also starts with [model], so a line in the log is not sufficient.
 check "the model server finds its libraries" '! log_has "shared librar|code 127|ENOENT|EACCES"'
-users="$(docker exec "$NAME" sh -c 'for p in /proc/[0-9]*; do tr "\0" " " <$p/cmdline 2>/dev/null | grep -qE "^(/app/llama-server|/usr/local/bin/node /opt/osrs/dist/main)" && sed -n "s/^Uid:\t\([0-9]*\).*/\1/p" $p/status; done; stat -c %u:%g /data/Models /data/Prices /data/Accounts')"
-check "the data folders belong to 99:100 and no program runs as root" '[ "$(grep -cx 99:100 <<<"$users")" = 3 ] && ! grep -qx 0 <<<"$users"'
+users="$(docker exec "$NAME" sh -c 'for p in /proc/[0-9]*; do tr "\0" " " <$p/cmdline 2>/dev/null | grep -qE "^(/app/llama-server|/usr/local/bin/node /opt/osrs/dist/main)" && sed -n "s/^Uid:\t\([0-9]*\).*/\1/p" $p/status; done; stat -c %u:%g /data/Models /data/Prices /data/Accounts /data/Wiki')"
+check "the data folders belong to 99:100 and no program runs as root" '[ "$(grep -cx 99:100 <<<"$users")" = 4 ] && ! grep -qx 0 <<<"$users"'
 start=$SECONDS; docker stop -t 20 "$NAME" >/dev/null; took=$((SECONDS - start))
 check "stops cleanly (${took} s)" '[ $took -lt 12 ] && [ "$(docker inspect -f "{{.State.ExitCode}}" "$NAME")" = 0 ]'
 logs="$(docker logs "$NAME" 2>&1)"

@@ -1,6 +1,8 @@
 export interface Config {
   token: string;
   guildId: string;
+  /** Discord ID of the owner. Empty: nobody can use the commands for the owner. */
+  ownerId: string;
   llmUrl: string;
   version: string;
 }
@@ -28,5 +30,5 @@ export function readConfig(env: NodeJS.ProcessEnv): { config: Config } | { probl
   }
 
   if (problems.length) return { problems };
-  return { config: { token, guildId, llmUrl: llmUrl.replace(/\/+$/, ""), version: value("APP_VERSION") || "dev" } };
+  return { config: { token, guildId, ownerId: DISCORD_ID.test(value("OWNER_ID")) ? value("OWNER_ID") : "", llmUrl: llmUrl.replace(/\/+$/, ""), version: value("APP_VERSION") || "dev" } };
 }

@@ -7,7 +7,7 @@ A Discord assistant for Old School RuneScape. It answers with facts from the OSR
 
 **Now:** the bot runs and has one command, `/status`. It also saves the prices of all items each hour, in `Prices` in the data folder. Players can link their RuneScape account with `/register`. It does not answer questions yet.
 
-One container holds the full project: the Discord bot and the language model (llama.cpp). It also holds the price log. It also holds the data of linked accounts. Later also wiki copy and speech. Only programs in the container can reach the language model. Other computers can reach only the upload server for account data (port 28443).
+One container holds the full project: the Discord bot and the language model (llama.cpp). It also holds the price log. It also holds the data of linked accounts. It also holds an offline copy of the OSRS Wiki, with a check each Thursday. Later also speech. Only programs in the container can reach the language model. Other computers can reach only the upload server for account data (port 28443).
 
 Risk marks: 🟢 only reads or shows data. 🟡 changes something that you can undo. 🔴 cannot be undone.
 
@@ -60,7 +60,7 @@ The installer starts a very small test VM for one moment, to prove that Unraid c
 
 ## If there is a problem
 
-Select the container icon on the Docker page, then **Logs**. Lines start with `[bot]`, `[model]`, `[prices]` or `[accounts]`.
+Select the container icon on the Docker page, then **Logs**. Lines start with `[bot]`, `[model]`, `[prices]`, `[wiki]` or `[accounts]`.
 
 | Message | Do this |
 |---|---|

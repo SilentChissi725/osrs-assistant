@@ -187,7 +187,7 @@ Limit: a player can edit their own file and send a false RSN. This is acceptable
 
 ### First download, one time
 
-The owner's earlier bot has a wiki copy from 2026-11-10: all 36,470 articles (from its log), with the revision number of each page. Start from this copy in `Wiki/start-copy`. Do the monthly check on it, and download only the pages that changed. First compare 200 random pages with the wiki. If the copy is damaged, do the full download below.
+The owner's earlier bot has a wiki copy from 2026-11-10: all 36,470 articles (from its log), with the revision number of each page. Start from this copy in `Wiki/start-copy`. Do the weekly check on it, and download only the pages that changed. First compare 200 random pages with the wiki. If the copy is damaged, do the full download below.
 
 1. Send a clear User-Agent with a contact name. The wiki asks for this. It also lets them contact the owner before they block the tool.
 2. Get the list of article pages. Do not get redirects as pages; store them as other names for a page.
@@ -195,22 +195,20 @@ The owner's earlier bot has a wiki copy from 2026-11-10: all 36,470 articles (fr
 4. If the server says it is busy, wait and try again later.
 5. Save progress after each group. A restart must continue, not start again.
 
-### Weekly update
+### Weekly check
 
-Run on Thursday morning. The game update is on Wednesday, thus editors have time to change the pages.
+Run on Thursday at 05:00 UTC. The game update is on Wednesday, thus editors have time to change the pages. The first check is the same as each later check.
 
-1. Request the list of changes since the last good update.
-2. If there are no changes, stop.
-3. Make one list of changed page IDs with no duplicates. Many edits to one page become one download.
-4. Compare revision numbers. Skip pages that we already have.
-5. Download only the pages that remain, in groups of 50.
-6. Apply deleted and moved pages.
-7. Build search data again for the changed pages only.
-8. Put the new data into use in one step. If a step fails, keep the old data.
+1. Request the list of all pages with their newest revision number (about 75 requests).
+2. If the list is much smaller than our copy, stop. Change nothing.
+3. Delete pages that are not in the list. Give pages their new names.
+4. Download only pages with a different revision number, in groups of 50. Save each group in one step. If the check stops, the next check continues there.
+5. Request the list of redirects. Store them as other names of the pages.
+6. If something fails, try again after 1 hour. The old data stays.
 
-Each month, compare the full list of page IDs and revision numbers with our copy. This finds changes that the weekly update missed. This check also runs if the server was off for more than 30 days.
+This replaces the list of recent changes and the monthly comparison: it is one method, and it misses nothing.
 
-`/wiki update` lets the owner start an update by hand, for example on a game update day.
+`/wiki update` lets the owner start a check by hand, for example on a game update day. `/wiki status` shows the progress.
 
 ### Page processing
 
@@ -336,7 +334,7 @@ Code makes the short list. The LLM selects from it and explains. The LLM does no
 2. Combat achievements: finished tasks that prove kills or skill.
 3. Player notes: facts that the player gives. Example: `/note add I have 3 Chambers clears and I do not like the Wilderness`.
 
-A boss that is not on the hiscores is "unknown", not "zero". If the answer depends on it, ask the player.
+A score of 0 on the hiscores means that the player never did it. Kills are "unknown" only if the player is not on the hiscores. Never done can also mean that the player does not like it. If the answer depends on it, ask the player.
 
 | Level | Rule | Effect on advice |
 |---|---|---|
