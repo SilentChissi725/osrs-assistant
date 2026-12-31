@@ -1,3 +1,4 @@
+import { mkdtemp, readdir } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { mkdtempSync, utimesSync } from "node:fs";
 import { createServer } from "node:http";
@@ -10,6 +11,7 @@ import { beat, isAlive } from "./heartbeat.js";
 import { llmState } from "./llm.js";
 import { priceStatus, priceText } from "./prices.js";
 import { answerProblem } from "./problems.js";
+import { askForUpdate, wikiStatus, wikiText } from "./wiki.js";
 import { statusText } from "./status.js";
 
 const good = { DISCORD_TOKEN: "secret-value", DISCORD_GUILD_ID: "1234567890123456789" };
@@ -17,7 +19,7 @@ const good = { DISCORD_TOKEN: "secret-value", DISCORD_GUILD_ID: "123456789012345
 test("accepts good settings and removes spaces around them", () => {
   const result = readConfig({ ...good, DISCORD_TOKEN: " secret-value ", LLM_URL: "http://x:1/", APP_VERSION: "" });
   assert.deepEqual(result, {
-    config: { token: "secret-value", guildId: good.DISCORD_GUILD_ID, llmUrl: "http://x:1", version: "dev" },
+    config: { token: "secret-value", guildId: good.DISCORD_GUILD_ID, ownerId: "", llmUrl: "http://x:1", version: "dev" },
   });
 });
 
@@ -44,7 +46,7 @@ test("reads the state of the language model", async () => {
 });
 
 test("the status tells the user what to do if the model is offline", () => {
-  const text = statusText("offline", undefined, "➖ Account: none", "abc1234", new Date(5_000));
+  const text = statusText("offline", undefined, "➖ Account: none", undefined, "abc1234", new Date(5_000));
   assert.match(text, /container log/);
   assert.match(text, /abc1234/);
   assert.match(text, /<t:5:R>/);
@@ -73,4 +75,26 @@ test("the log explains a command that a second program answered", () => {
   const taken = Object.assign(new Error("Unknown interaction"), { code: 10062 });
   assert.match(answerProblem("status", taken), /^\/status failed: Unknown interaction\. .*same bot token/);
   assert.equal(answerProblem("status", new Error("no internet")), "/status failed: no internet");
+});
+
+test("the status shows the age and the progress of the wiki copy", async () => {
+  const good = { pages: 36470, checked: 1000, changed: 143, work: null, problem: null };
+  assert.equal(wikiText(good, 2000), "✅ Wiki: 36,470 pages, checked <t:1000:R> (143 new or changed)");
+  assert.match(wikiText(good, 1000 + 9 * 86_400), /^⚠️/);
+  assert.match(wikiText({ ...good, checked: null, changed: null, work: { step: "pages", done: 50, all: 3400 } }), /^⏳.*not checked yet\. Now I download changes: 50 of 3,400$/);
+  assert.match(wikiText({ ...good, work: { step: "list", done: 0, all: null } }, 2000), /^✅.*Now I look for changes$/);
+  assert.match(wikiText({ ...good, problem: "the wiki is busy" }, 2000), /^⚠️.*Problem: the wiki is busy$/);
+  assert.match(wikiText(await wikiStatus("/does/not/exist")), /^⏳/);
+  const folder = await mkdtemp(`${tmpdir()}/wiki-`);
+  await askForUpdate(folder);
+  assert.deepEqual(await readdir(folder), ["update-now"]);
+});
+
+test("the owner ID is optional, and a wrong one gives nobody the commands of the owner", () => {
+  const base = { DISCORD_TOKEN: "x", DISCORD_GUILD_ID: "1".repeat(18) };
+  const owner = (OWNER_ID?: string) => {
+    const result = readConfig({ ...base, ...(OWNER_ID !== undefined && { OWNER_ID }) });
+    return "config" in result ? result.config.ownerId : "problem";
+  };
+  assert.deepEqual([owner(` ${"2".repeat(18)} `), owner("my name"), owner()], ["2".repeat(18), "", ""]);
 });

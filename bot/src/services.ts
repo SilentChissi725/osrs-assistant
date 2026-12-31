@@ -6,6 +6,7 @@ export const GID = 100;
 
 export const PRICES = "/data/Prices";
 export const ACCOUNTS = "/data/Accounts";
+export const WIKI = "/data/Wiki";
 
 const MODEL_DIRECTORY = "/app";
 
@@ -41,12 +42,12 @@ export function modelService(env: NodeJS.ProcessEnv): Service {
   };
 }
 
-/** The price log. It gets the contact for the wiki, but no Discord settings. */
-export function pricesService(env: NodeJS.ProcessEnv): Service {
+/** The price log and the wiki copy. They get the contact for the wiki, but no Discord settings. */
+export function wikiService(name: "prices" | "wiki", env: NodeJS.ProcessEnv): Service {
   return {
-    name: "prices",
+    name,
     command: "/usr/bin/python3",
-    args: ["-m", "prices"],
+    args: ["-m", name],
     cwd: "/opt/osrs/wiki-sync",
     env: {
       PATH: env.PATH,
@@ -55,6 +56,7 @@ export function pricesService(env: NodeJS.ProcessEnv): Service {
       APP_VERSION: env.APP_VERSION,
       WIKI_CONTACT: env.WIKI_CONTACT,
       PRICES_FOLDER: PRICES,
+      WIKI_FOLDER: WIKI,
     },
   };
 }

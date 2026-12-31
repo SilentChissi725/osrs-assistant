@@ -4,7 +4,7 @@ import { chmodSync, chownSync, mkdirSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LOCAL_LLM_URL, readConfig } from "./config.js";
-import { ACCOUNTS, accountsService, botService, GID, modelService, PRICES, pricesService, UID } from "./services.js";
+import { ACCOUNTS, accountsService, botService, GID, modelService, PRICES, UID, WIKI, wikiService } from "./services.js";
 import { Supervisor } from "./supervisor.js";
 
 const MODELS = "/data/Models";
@@ -31,11 +31,12 @@ if (result.config.llmUrl === LOCAL_LLM_URL) {
 } else {
   console.log("LLM_URL is set, so the model in this container does not start.");
 }
-for (const folder of [PRICES, ACCOUNTS]) {
+for (const folder of [PRICES, ACCOUNTS, WIKI]) {
   mkdirSync(folder, { recursive: true });
   if (statSync(folder).uid !== UID) chownSync(folder, UID, GID);
 }
 chmodSync(ACCOUNTS, 0o700); // player data and the key of the upload server
 supervisor.start({ ...accountsService(process.env), ...user });
-supervisor.start({ ...pricesService(process.env), ...user });
+supervisor.start({ ...wikiService("prices", process.env), ...user });
+supervisor.start({ ...wikiService("wiki", process.env), ...user });
 supervisor.start({ ...botService(process.env, dirname(fileURLToPath(import.meta.url))), ...user });
