@@ -62,9 +62,10 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] API and database (16 tests)
 - [x] Certificate with fingerprint in the link text
 - [x] Pairing and tokens
-- [ ] Windows uploader. Built, tested against the server on Linux. Not proven on a real Windows PC
+- [x] Windows uploader. The owner's PC is linked through the tunnel (2026-12-31)
 - [ ] `/register`, `/account`, `/status` with real Discord
-- [ ] playit.gg TCP tunnel for friends
+- [x] playit.gg TCP tunnel
+- [ ] A friend links a PC
 - [ ] Hiscores: boss kills and raid clears
 - [ ] Hourly price log, with fill of missed hours. Works on the server since 2026-12-31. Still to do: 7 days with no missing hour, after one planned stop
 - [ ] Hour log back to 1 October 2026
@@ -162,6 +163,8 @@ States: open, fixed, watching.
 | 2026-12-31 | The OSRS Assistant has its own Discord application. One token for each program | Two programs with one token both get each command, and can put the other out of a voice channel |
 | 2026-12-31 | The server makes its own certificate, and the link text has its fingerprint. TCP tunnel, no Caddy, no domain name. This replaces the decision of 2026-12-29 | Fewer parts, works at home without a tunnel, and no other server can take its place |
 | 2026-12-31 | The uploader uses only the standard library of Go and functions of Windows | No outside code in a program that friends install |
+| 2026-12-31 | The upload address can be a name without a port. The uploader finds the port in the DNS entry `_minecraft._tcp` | Owner's request. playit.gg makes this entry also for a TCP tunnel that is not for Minecraft. If the tunnel gets a new port, no new link is necessary |
+| 2026-12-31 | No "still online" message, no online time in Discord. No location, world, combat or health data. The uploader sends only when the account changed | Owner: this is a privacy matter. The first version also sent each minute while the player was logged in, because the plugin gives the inventory a new time with each export |
 
 ## Measurements
 

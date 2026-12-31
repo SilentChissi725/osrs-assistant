@@ -11,7 +11,7 @@ from aiohttp import ClientSession, TCPConnector
 from aiohttp.test_utils import TestClient, TestServer
 
 from accounts.store import Accounts, Refused
-from accounts.web import MAX_DATA, certificate, private_app, public_app
+from accounts.web import MAX_DATA, address_problem, certificate, private_app, public_app
 
 SAMPLE = json.loads((Path(__file__).parents[2] / "tests/samples/account-example.json").read_text("utf-8"))
 NOW = 1_798_700_000
@@ -61,7 +61,23 @@ class StoreTest(unittest.TestCase):
         stored = gzip.decompress(self.store.db.execute("SELECT data FROM accounts").fetchone()[0])
         self.assertNotIn(b"Users", stored)
         self.assertNotIn(b"exportDirectory", stored)
+        # What the player does at this moment is private.
+        for name in ("location", "combat", "world", "gameState", "status"):
+            self.assertNotIn(name, json.loads(stored))
         self.assertIn(b"Slayer helmet (i)", stored)
+
+    def test_removes_the_online_times_of_the_first_version(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "accounts.db"
+            old = Accounts(path, lambda: self.now)
+            token = old.pair(old.new_code("1"))
+            old.db.execute("ALTER TABLE devices ADD COLUMN seen INTEGER NOT NULL DEFAULT 5")
+            old.db.close()
+            new = Accounts(path, lambda: self.now)
+            self.addCleanup(new.db.close)
+            self.assertEqual(new.device(token), "1")
+            self.assertNotIn("seen", [row["name"] for row in new.db.execute("PRAGMA table_info(devices)")])
+            self.assertTrue(new.pair(new.new_code("1")))
 
     def test_old_data_does_not_replace_new_data(self):
         self.now += 100
@@ -155,6 +171,19 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(a["rsn"], a["active"], a["type"], a["quests_finished"]) for a in accounts], [("Tester One", True, "ironman", 201)])
         self.assertEqual(await (await self.private.get("/accounts", params={"discord": "2"})).json(), [])
 
+    async def test_says_what_is_wrong_with_the_address(self):
+        for good in ("name.example.com", "name.example.com:12345", "10.0.0.2:28443"):
+            self.assertIsNone(address_problem(good))
+        for wrong, reason in {"": "is empty", "10.0.0.2": "needs a port", "https://name.example.com": "without https",
+                              "name example": "must look like", "name.example.com:": "must be a number", "name.example.com:284434": "must be a number"}.items():
+            self.assertIn(reason, address_problem(wrong), wrong)
+            client = TestClient(TestServer(private_app(self.store, wrong, "ab" * 32)))
+            await client.start_server()
+            self.addAsyncCleanup(client.close)
+            answer = await client.post("/register", json={"discord": "1"})
+            self.assertEqual(answer.status, 503)
+            self.assertIn(reason, (await answer.json())["error"])
+
     async def test_only_three_public_routes(self):
         for path in ("/accounts?discord=1", "/register", "/use", "/unlink", "/"):
             self.assertIn((await self.public.get(path)).status, (404, 405), path)
@@ -165,7 +194,6 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
         good = gzip.compress(json.dumps(data()).encode())
         self.assertEqual((await self.send("wrong", good)).status, 401)
         self.assertEqual((await self.public.post("/v1/snapshot", data=good)).status, 401)
-        self.assertEqual((await self.public.get("/v1/health", headers={"Authorization": "Bearer x"})).status, 401)
         token = await self.link()
         self.assertEqual((await self.send(token, good[:-20])).status, 400)
         self.assertEqual((await self.send(token, b"{}")).status, 400)

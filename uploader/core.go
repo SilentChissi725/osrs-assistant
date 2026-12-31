@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,15 +25,19 @@ import (
 )
 
 const (
+	title       = "OSRS Assistant"
 	checkEvery  = time.Minute
 	betweenSend = 11 * time.Second // the server accepts one upload in 10 seconds
 	longestWait = 15 * time.Minute
 	refusedWait = time.Hour
 )
 
-// Fields that the server must not get, and fields that change without a change of the account.
-var removed = []string{"exportDirectory", "fps", "animation"}
-var ignored = []string{"timestamp", "timestampIso"}
+// The server never gets these. exportDirectory has the Windows user name. The others say what the
+// player does at this moment: that is private, and the assistant does not need it.
+var removed = []string{"exportDirectory", "fps", "animation", "world", "gameState", "location", "status", "combat", "effects"}
+
+// The plugin changes these with each export, also if nothing happened to the account.
+var ignored = map[string]bool{"timestamp": true, "timestampIso": true, "lastSeenTimestamp": true, "fromCache": true, "loaded": true, "boostedLevel": true}
 
 // Settings are in a file of the Windows user. Sent holds the content that the server has, for each file.
 type Settings struct {
@@ -40,6 +45,8 @@ type Settings struct {
 	Fingerprint string            `json:"fingerprint"`
 	Token       string            `json:"token"`
 	Sent        map[string]string `json:"sent"`
+	LastName    string            `json:"last_name"` // the last account that the server received
+	LastTime    time.Time         `json:"last_time"`
 }
 
 type link struct {
@@ -70,6 +77,19 @@ func parseLink(text string) (link, error) {
 		return result, errors.New("the link text is not complete. Copy all of it")
 	}
 	return result, nil
+}
+
+// lookupPort finds the public port of a tunnel. playit.gg writes it in the DNS entry that Minecraft uses,
+// also for a tunnel that is not for Minecraft.
+func lookupPort(ctx context.Context, name string) (string, error) {
+	_, found, err := net.DefaultResolver.LookupSRV(ctx, "minecraft", "tcp", name)
+	if err != nil {
+		return "", err
+	}
+	if len(found) == 0 || found[0].Port == 0 {
+		return "", errors.New("the entry has no port")
+	}
+	return net.JoinHostPort(strings.TrimSuffix(found[0].Target, "."), fmt.Sprint(found[0].Port)), nil
 }
 
 // newClient trusts only the server with this certificate, whatever its address is.
@@ -137,11 +157,13 @@ type Uploader struct {
 	settings Settings
 	client   *http.Client
 	paused   map[string]time.Time
+	found    string // address with port, from the last lookup
 	sleep    func(context.Context, time.Duration)
+	lookup   func(context.Context, string) (string, error)
 }
 
 func NewUploader(folder, file string, say func(string)) *Uploader {
-	u := &Uploader{Folder: folder, File: file, Say: say, paused: map[string]time.Time{}, sleep: sleep}
+	u := &Uploader{Folder: folder, File: file, Say: say, paused: map[string]time.Time{}, sleep: sleep, lookup: lookupPort}
 	if data, err := os.ReadFile(file); err == nil && json.Unmarshal(data, &u.settings) == nil {
 		u.client = newClient(u.settings.Fingerprint)
 	}
@@ -162,6 +184,34 @@ func (u *Uploader) Linked() bool {
 	u.mutex.Lock()
 	defer u.mutex.Unlock()
 	return u.settings.Token != ""
+}
+
+// server gives the address with the port. If the address has none, it asks DNS and keeps the result
+// until the server does not answer. Thus a new port of the tunnel needs no new link.
+func (u *Uploader) server(ctx context.Context, address string) (string, error) {
+	if strings.Contains(address, ":") {
+		return address, nil
+	}
+	u.mutex.Lock()
+	found := u.found
+	u.mutex.Unlock()
+	if found != "" {
+		return found, nil
+	}
+	ctx, stop := context.WithTimeout(ctx, 15*time.Second)
+	defer stop()
+	found, err := u.lookup(ctx, address)
+	if err != nil {
+		return "", fmt.Errorf("cannot find the port of %s: %s", address, short(err))
+	}
+	u.setFound(found)
+	return found, nil
+}
+
+func (u *Uploader) setFound(address string) {
+	u.mutex.Lock()
+	u.found = address
+	u.mutex.Unlock()
 }
 
 func (u *Uploader) save() error {
@@ -185,12 +235,17 @@ func (u *Uploader) Link(ctx context.Context, text string) error {
 	if err != nil {
 		return err
 	}
+	u.setFound("")
+	server, err := u.server(ctx, parts.Address)
+	if err != nil {
+		return err
+	}
 	client := newClient(parts.Fingerprint)
 	body, _ := json.Marshal(map[string]string{"code": parts.Code})
 	var answer struct {
 		Token string `json:"token"`
 	}
-	if err := call(ctx, client, http.MethodPost, parts.Address, "/v1/pair", "", body, &answer); err != nil {
+	if err := call(ctx, client, http.MethodPost, server, "/v1/pair", "", body, &answer); err != nil {
 		var refused *serverError
 		if errors.As(err, &refused) {
 			return err
@@ -256,10 +311,11 @@ func readAccount(path string) (packed []byte, hash string, err error) {
 	if err != nil {
 		return nil, "", err
 	}
-	for _, name := range ignored {
-		delete(data, name)
-	}
-	compare, err := json.Marshal(data)
+	// The time of the bank changes only when the player opens it. The assistant tells how old it is.
+	bank, _ := data["bank"].(map[string]any)
+	seen := bank["lastSeenTimestamp"]
+	withoutIgnored(data)
+	compare, err := json.Marshal([]any{data, seen})
 	if err != nil {
 		return nil, "", err
 	}
@@ -275,7 +331,25 @@ func readAccount(path string) (packed []byte, hash string, err error) {
 	return buffer.Bytes(), hex.EncodeToString(sum[:]), nil
 }
 
-// Check sends each account that changed. An error means: the server cannot be reached now.
+func withoutIgnored(value any) {
+	switch value := value.(type) {
+	case map[string]any:
+		for name, part := range value {
+			if ignored[name] {
+				delete(value, name)
+			} else {
+				withoutIgnored(part)
+			}
+		}
+	case []any:
+		for _, part := range value {
+			withoutIgnored(part)
+		}
+	}
+}
+
+// Check sends each account that changed. Without a change it sends nothing at all, so the server
+// does not know when this PC is online. An error means: the server cannot be reached now.
 func (u *Uploader) Check(ctx context.Context) error {
 	u.mutex.Lock()
 	settings, client := u.settings, u.client
@@ -301,7 +375,11 @@ func (u *Uploader) Check(ctx context.Context) error {
 			u.sleep(ctx, betweenSend)
 		}
 		sent++
-		err = call(ctx, client, http.MethodPost, settings.Address, "/v1/snapshot", settings.Token, packed, nil)
+		server, err := u.server(ctx, settings.Address)
+		if err != nil {
+			return err
+		}
+		err = call(ctx, client, http.MethodPost, server, "/v1/snapshot", settings.Token, packed, nil)
 		var refused *serverError
 		if errors.As(err, &refused) && refused.status != http.StatusUnauthorized && refused.status != http.StatusTooManyRequests && refused.status < 500 {
 			// The same data gets the same answer. Do not ask each minute.
@@ -317,21 +395,19 @@ func (u *Uploader) Check(ctx context.Context) error {
 		u.mutex.Lock()
 		if u.settings.Token == settings.Token {
 			u.settings.Sent[name] = hash
+			u.settings.LastName = strings.TrimSuffix(name, filepath.Ext(name))
+			u.settings.LastTime = time.Now()
 			err = u.save()
 		}
 		u.mutex.Unlock()
 		if err != nil {
 			problem = "Cannot write the settings file"
 		}
-		u.Say("Linked. " + strings.TrimSuffix(name, filepath.Ext(name)) + " sent at " + time.Now().Format("15:04"))
+		u.Say(u.lastSent(time.Now()))
 	}
-	if sent == 0 {
-		if err := call(ctx, client, http.MethodGet, settings.Address, "/v1/health", settings.Token, nil, nil); err != nil {
-			return u.failed(settings.Token, err)
-		}
-		if len(names) > 0 {
-			u.Say("Linked. No change at " + time.Now().Format("15:04"))
-		}
+	if sent == 0 && len(names) > 0 {
+		now := time.Now()
+		u.Say(u.lastSent(now) + "\nNo change, checked " + now.Format("15:04"))
 	}
 	if problem != "" {
 		u.Say(problem)
@@ -339,10 +415,25 @@ func (u *Uploader) Check(ctx context.Context) error {
 	return nil
 }
 
+// lastSent says what the server received last, also after a new start of the program.
+func (u *Uploader) lastSent(now time.Time) string {
+	u.mutex.Lock()
+	defer u.mutex.Unlock()
+	if u.settings.LastName == "" {
+		return "Linked. Nothing sent yet"
+	}
+	when, form := u.settings.LastTime.In(now.Location()), "15:04"
+	if when.Format(time.DateOnly) != now.Format(time.DateOnly) {
+		form = "2 Jan 15:04"
+	}
+	return "Last sent: " + u.settings.LastName + ", " + when.Format(form)
+}
+
 // failed forgets the link if the server does not know this PC any more, for example after /account unlink.
 func (u *Uploader) failed(token string, err error) error {
 	var refused *serverError
 	if !errors.As(err, &refused) {
+		u.setFound("") // The tunnel possibly has a new port.
 		return fmt.Errorf("no contact with the server (%s)", short(err))
 	}
 	if refused.status == http.StatusUnauthorized {
@@ -363,7 +454,7 @@ func (u *Uploader) Run(ctx context.Context, wake <-chan struct{}) {
 	wait := checkEvery
 	for ctx.Err() == nil {
 		if err := u.Check(ctx); err != nil {
-			u.Say("Offline: " + err.Error())
+			u.Say(u.lastSent(time.Now()) + "\nOffline: " + err.Error())
 			wait = min(wait*2, longestWait)
 		} else {
 			wait = checkEvery

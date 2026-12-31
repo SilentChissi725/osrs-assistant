@@ -6,7 +6,7 @@ import { type Account, AccountProblem, accounts, accountText, listText, register
 import { COMMANDS } from "./commands.js";
 
 const account: Account = {
-  rsn: "Tester One", active: true, taken: 100, uploader_seen: 160, type: "hardcore_ironman",
+  rsn: "Tester One", active: true, taken: 100, type: "hardcore_ironman",
   total_level: 1827, combat_level: 108, quests_finished: 201, bank_seen: null,
 };
 

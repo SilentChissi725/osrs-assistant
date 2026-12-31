@@ -165,8 +165,8 @@ Limit: a player can edit their own file and send a false RSN. This is acceptable
 
 - Run in the Windows system tray. Show status: linked, last upload, error.
 - Check `<RSN>.json` each 60 seconds.
-- Upload only if the content changed. If not, send a small "still online" message.
-- Remove `exportDirectory`, `fps` and `animation` before upload.
+- Upload only if the account changed. Without a change, send nothing: the server must not know when a PC is online (owner's decision).
+- Never send `exportDirectory` (Windows user name), `world`, `gameState`, `location`, `status`, `combat`, `effects`, `animation` and `fps`. They say what the player does at this moment. The server also removes them.
 - Compress the data.
 - If the server is offline, wait longer between tries. Keep only the newest snapshot.
 - Never write in the plugin folder.

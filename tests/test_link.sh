@@ -22,15 +22,19 @@ up() { "$work/uploader" "$work/plugin" "$work/settings.json" "$1"; }
 
 run_server
 text="$(ask /register -d '{"discord":"1"}' | sed 's/.*"text": *"\([^"]*\)".*/\1/')"
-out="$(up "$text")"; check "links and sends" '[[ $out == "Linked. Tester One sent at "* ]] || { echo "$out"; false; }'
+out="$(up "$text")"; check "links and sends" '[[ $out == "Last sent: Tester One, "* ]] || { echo "$out"; false; }'
 list="$(ask '/accounts?discord=1')"; check "the bot sees the account" '[[ $list == *"Tester One"*ironman* ]]'
 out="$(up "$text")"; check "the link text works only one time" '[[ $out == *"was used before"* ]]'
-out="$(up -)"; check "no change: sends nothing" '[[ $out == "Linked. No change"* ]]'
+out="$(up -)"; check "no change: sends nothing" '[[ $out == "Last sent: Tester One, "*"No change, checked"* ]]'
+xp() { sed -i "s/\"totalXp\": *[0-9]*/\"totalXp\": $1/" "$work/plugin/Tester One.json"; }
 kill "$server"; wait "$server" 2>/dev/null
-out="$(up -)"; check "server offline: says so" '[[ $out == *"no contact with the server"* ]]'
+out="$(up -)"; check "server offline and no change: does not try to reach it" '[[ $out == *"No change, checked"* ]]'
+xp 11
+out="$(up -)"; check "server offline and a change: says so" '[[ $out == *"no contact with the server"* ]]'
 run_server
-out="$(up -)"; check "server is back: the link still works" '[[ $out == "Linked. No change"* ]]'
+out="$(up -)"; check "server is back: sends the change" '[[ $out == "Last sent: Tester One, "* && $out != *"No change"* ]]'
 ask /unlink -d '{"discord":"1","rsn":"tester one"}' >/dev/null
+xp 12
 out="$(up -)"; check "after unlink, the PC is not linked" '[[ $out == "Not linked any more"* ]]'
 check "the log has no names and no link text" '! grep -qiE "tester|OSRS1" "$work/log"'
 [ "$failed" = 0 ]

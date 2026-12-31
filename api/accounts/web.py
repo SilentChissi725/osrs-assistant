@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import ssl
 import subprocess
 import time
@@ -93,10 +94,7 @@ def public_app(accounts: Accounts, clock: Callable[[], float] = time.monotonic) 
             print("A new account is linked", flush=True)
         return web.json_response(result)
 
-    async def health(request: web.Request) -> web.Response:
-        """With a token, this is the "still online" message of the uploader."""
-        if "Authorization" in request.headers:
-            accounts.device(token(request))
+    async def health(_: web.Request) -> web.Response:
         return web.json_response({"ok": True})
 
     app = web.Application(middlewares=[errors], client_max_size=MAX_PACKED)
@@ -110,6 +108,21 @@ def link_text(address: str, fingerprint: str, code: str) -> str:
     return "OSRS1-" + base64.urlsafe_b64encode(data).decode().rstrip("=")
 
 
+def address_problem(address: str) -> str | None:
+    """Text for the owner if players cannot link with this address."""
+    if not address:
+        return "the field Upload address (PUBLIC_ADDRESS) of the container is empty"
+    name, colon, port = address.partition(":")
+    if "/" in address or not re.fullmatch(r"[A-Za-z0-9.-]+", name):
+        return "the field Upload address (PUBLIC_ADDRESS) must look like name.example.com, without https://"
+    if colon and not (port.isascii() and port.isdigit() and 0 < int(port) < 65536):
+        return "the port in the field Upload address (PUBLIC_ADDRESS) must be a number from 1 to 65535"
+    if not colon and not re.search(r"[A-Za-z]", name):
+        return "an IP address in the field Upload address (PUBLIC_ADDRESS) needs a port, for example 10.0.0.2:28443"
+    # A name without a port: the uploader finds the port in DNS.
+    return None
+
+
 def private_app(accounts: Accounts, address: str, fingerprint: str) -> web.Application:
     async def body(request: web.Request) -> tuple[str, str | None]:
         data = await request.json()
@@ -117,8 +130,8 @@ def private_app(accounts: Accounts, address: str, fingerprint: str) -> web.Appli
 
     async def register(request: web.Request) -> web.Response:
         discord, _ = await body(request)
-        if not address:
-            raise Refused(503, "Linking is not set up yet: the container setting PUBLIC_ADDRESS is empty.")
+        if problem := address_problem(address):
+            raise Refused(503, f"Linking is not set up yet: {problem}.")
         text = link_text(address, fingerprint, accounts.new_code(discord))
         return web.json_response({"text": text, "seconds": CODE_SECONDS})
 
