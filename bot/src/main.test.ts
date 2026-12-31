@@ -19,7 +19,7 @@ const good = { DISCORD_TOKEN: "secret-value", DISCORD_GUILD_ID: "123456789012345
 test("accepts good settings and removes spaces around them", () => {
   const result = readConfig({ ...good, DISCORD_TOKEN: " secret-value ", LLM_URL: "http://x:1/", APP_VERSION: "" });
   assert.deepEqual(result, {
-    config: { token: "secret-value", guildId: good.DISCORD_GUILD_ID, llmUrl: "http://x:1", version: "dev" },
+    config: { token: "secret-value", guildId: good.DISCORD_GUILD_ID, ownerId: "", llmUrl: "http://x:1", version: "dev" },
   });
 });
 
@@ -88,4 +88,13 @@ test("the status shows the age and the progress of the wiki copy", async () => {
   const folder = await mkdtemp(`${tmpdir()}/wiki-`);
   await askForUpdate(folder);
   assert.deepEqual(await readdir(folder), ["update-now"]);
+});
+
+test("the owner ID is optional, and a wrong one gives nobody the commands of the owner", () => {
+  const base = { DISCORD_TOKEN: "x", DISCORD_GUILD_ID: "1".repeat(18) };
+  const owner = (OWNER_ID?: string) => {
+    const result = readConfig({ ...base, ...(OWNER_ID !== undefined && { OWNER_ID }) });
+    return "config" in result ? result.config.ownerId : "problem";
+  };
+  assert.deepEqual([owner(` ${"2".repeat(18)} `), owner("my name"), owner()], ["2".repeat(18), "", ""]);
 });
