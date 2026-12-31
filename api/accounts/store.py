@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS accounts (
   taken INTEGER NOT NULL, received INTEGER NOT NULL, data BLOB NOT NULL);
 CREATE INDEX IF NOT EXISTS accounts_discord ON accounts (discord);
 CREATE TABLE IF NOT EXISTS users (discord TEXT PRIMARY KEY, active TEXT);
+CREATE TABLE IF NOT EXISTS hiscores (key TEXT PRIMARY KEY, asked INTEGER NOT NULL, data TEXT);
 CREATE TABLE IF NOT EXISTS removed (discord TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (discord, key));
 CREATE TABLE IF NOT EXISTS days (
   key TEXT NOT NULL, day TEXT NOT NULL, total_level INTEGER, total_xp INTEGER, wealth INTEGER, xp TEXT,
@@ -187,6 +188,25 @@ class Accounts:
         ).fetchone()
         return row["key"] if row else None
 
+    def account(self, discord: str, rsn: str | None) -> tuple[str, str]:
+        """Key and name of an account of this player. No name: the active account."""
+        key = self._own(discord, rsn) if rsn else self.active(discord)
+        if not key:
+            raise Refused(404, "No account is linked. Type /register.")
+        return key, self.db.execute("SELECT rsn FROM accounts WHERE key = ?", (key,)).fetchone()["rsn"]
+
+    def hiscores(self, key: str) -> tuple[int, dict[str, Any] | None] | None:
+        """Time and data of the last answer. Data None: the player was not on the hiscores."""
+        row = self.db.execute("SELECT asked, data FROM hiscores WHERE key = ?", (key,)).fetchone()
+        return (row["asked"], json.loads(row["data"]) if row["data"] else None) if row else None
+
+    def save_hiscores(self, key: str, data: dict[str, Any] | None) -> None:
+        # The player can unlink the account while the hiscores answer. Then store nothing.
+        self.db.execute(
+            "INSERT OR REPLACE INTO hiscores SELECT key, ?, ? FROM accounts WHERE key = ?",
+            (self.now(), json.dumps(data) if data else None, key),
+        )
+
     def _own(self, discord: str, rsn: str) -> str:
         row = self.db.execute("SELECT key FROM accounts WHERE key = ? AND discord = ?", (key_of(rsn), discord)).fetchone()
         if not row:
@@ -204,6 +224,7 @@ class Accounts:
         with self._change():
             self.db.execute("DELETE FROM accounts WHERE key = ?", (key,))
             self.db.execute("DELETE FROM days WHERE key = ?", (key,))
+            self.db.execute("DELETE FROM hiscores WHERE key = ?", (key,))
             self.db.execute("UPDATE users SET active = NULL WHERE discord = ? AND active = ?", (discord, key))
             # Without this, the uploader sends the account again one minute later.
             self.db.execute("INSERT OR IGNORE INTO removed VALUES (?, ?)", (discord, key))

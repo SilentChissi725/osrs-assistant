@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M0 is closed. M1 is next
-- **State:** version `7a30f9a` runs on the server with its own Discord application "Wise Old Man". The price log works and fills back to 1 October. Built and tested here: account service (`api`), Windows uploader (`uploader`), `/register`, `/account`
-- **Next step:** owner merges `m1-accounts`, adds the fields "Upload port" and "Upload address" to the container (home IP first), and links his own account. Then the playit.gg TCP tunnel for friends. Then hiscores. Do not ask the owner for a different voice test before M4
+- **State:** account link works on the server through the tunnel: the owner's level, quests and bank arrive about one minute after a change. The uploader sends only changes. Built and tested here: `/account kills`
+- **Next step:** owner merges `hiscores`, updates the container and compares `/account kills` with his kills. Then M2 (wiki copy). Open in M1: a friend links a PC, 7 days of prices with no missing hour. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -63,10 +63,10 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Certificate with fingerprint in the link text
 - [x] Pairing and tokens
 - [x] Windows uploader. The owner's PC is linked through the tunnel (2026-12-31)
-- [ ] `/register`, `/account`, `/status` with real Discord
+- [x] `/register`, `/account`, `/status` with real Discord
 - [x] playit.gg TCP tunnel
 - [ ] A friend links a PC
-- [ ] Hiscores: boss kills and raid clears
+- [ ] Hiscores: boss kills and raid clears. Built, tested with the real format. Not proven on the server
 - [ ] Hourly price log, with fill of missed hours. Works on the server since 2026-12-31. Still to do: 7 days with no missing hour, after one planned stop
 - [ ] Hour log back to 1 October 2026
 - [ ] Test with two players
@@ -165,6 +165,7 @@ States: open, fixed, watching.
 | 2026-12-31 | The uploader uses only the standard library of Go and functions of Windows | No outside code in a program that friends install |
 | 2026-12-31 | The upload address can be a name without a port. The uploader finds the port in the DNS entry `_minecraft._tcp` | Owner's request. playit.gg makes this entry also for a TCP tunnel that is not for Minecraft. If the tunnel gets a new port, no new link is necessary |
 | 2026-12-31 | No "still online" message, no online time in Discord. No location, world, combat or health data. The uploader sends only when the account changed | Owner: this is a privacy matter. The first version also sent each minute while the player was logged in, because the plugin gives the inventory a new time with each export |
+| 2026-12-31 | Ask the hiscores only when the player asks something that needs them, not more than one time each day. The command says that it sends the player name | Same privacy reason as for the uploader |
 
 ## Measurements
 

@@ -6,6 +6,7 @@ Private: for the Discord bot, on 127.0.0.1 in the container only.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -20,13 +21,16 @@ from typing import Any, Awaitable, Callable
 
 from aiohttp import web
 
+from . import hiscores
 from .store import CODE_SECONDS, Accounts, Refused
 
 MAX_PACKED = 1_000_000
 MAX_DATA = 2_000_000
 MIN_SECONDS = 10  # between two uploads of one PC
+HISCORES_SECONDS = 24 * 3600
 PAIR_TRIES = 30  # for all players together, in 10 minutes
 
+AskHiscores = Callable[[str], Awaitable[dict[str, Any] | None]]
 Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 
@@ -123,7 +127,9 @@ def address_problem(address: str) -> str | None:
     return None
 
 
-def private_app(accounts: Accounts, address: str, fingerprint: str) -> web.Application:
+def private_app(accounts: Accounts, address: str, fingerprint: str, ask_hiscores: AskHiscores = hiscores.fetch) -> web.Application:
+    waiting: dict[str, asyncio.Lock] = {}
+
     async def body(request: web.Request) -> tuple[str, str | None]:
         data = await request.json()
         return str(data["discord"]), data.get("rsn")
@@ -138,6 +144,21 @@ def private_app(accounts: Accounts, address: str, fingerprint: str) -> web.Appli
     async def list_accounts(request: web.Request) -> web.Response:
         return web.json_response(accounts.list(request.query["discord"]))
 
+    async def kills(request: web.Request) -> web.Response:
+        key, rsn = accounts.account(request.query["discord"], request.query.get("rsn") or None)
+        problem = None
+        # Two questions at the same time must cause only one request.
+        async with waiting.setdefault(key, asyncio.Lock()):
+            known = accounts.hiscores(key)
+            if not known or accounts.now() - known[0] >= HISCORES_SECONDS:
+                try:
+                    accounts.save_hiscores(key, await ask_hiscores(rsn))
+                    known = accounts.hiscores(key)
+                except hiscores.NoAnswer as error:
+                    problem = str(error)
+        asked, data = known or (None, None)
+        return web.json_response({"rsn": rsn, "asked": asked, "data": data, "problem": problem})
+
     async def use(request: web.Request) -> web.Response:
         accounts.use(*await body(request))
         return web.json_response({"ok": True})
@@ -148,7 +169,7 @@ def private_app(accounts: Accounts, address: str, fingerprint: str) -> web.Appli
         return web.json_response({"ok": True})
 
     app = web.Application(middlewares=[errors])
-    app.add_routes([web.post("/register", register), web.get("/accounts", list_accounts),
+    app.add_routes([web.post("/register", register), web.get("/accounts", list_accounts), web.get("/kills", kills),
                     web.post("/use", use), web.post("/unlink", unlink)])
     return app
 

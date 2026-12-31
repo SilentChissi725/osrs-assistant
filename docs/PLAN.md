@@ -83,7 +83,7 @@ Source: plugin source code at commit `472ba8d`, schema 1.6.0, unless a different
 - The field `exportDirectory` contains the Windows user name. The uploader must remove it.
 - The sample file is 72 KB with an almost empty bank. This is too large to give to a small LLM with each question. Section 8 gives the solution.
 - Data available: skills, quests, bank, inventory, equipment, GE offers, diaries, combat achievements, slayer, hunter rumours, storage containers, potion storage, bank tags, inventory setups, status effects, location, Giants' Foundry.
-- The plugin does **not** export the collection log, boss kill counts or clue counts. The official hiscores show boss kills, raid clears and clues. Most bosses show only after 5 kills. ([Hiscores page](https://oldschool.runescape.wiki/w/Hiscores))
+- The plugin does **not** export the collection log, boss kill counts or clue counts. The official hiscores show boss kills, raid clears and clues. The page `index_lite.json` shows few kills too, without a rank (`rank` -1, `score` 1). Checked with a real account on 2026-12-31.
 - The plugin exports the full combat achievement list (637 tasks in the sample). Some tasks prove a number of kills. Example: "Chambers of Xeric Veteran" means 25 clears.
 - `quests.questPoints` and `bankTabSizes` are in the data, but `SCHEMA.md` does not show them. Use the source code and `example.json` as the reference, not `SCHEMA.md` alone.
 - Wiki rule: send a descriptive User-Agent with contact data. Default library names are blocked. ([Wiki API page](https://runescape.wiki/w/RuneScape:APIs))
@@ -332,7 +332,7 @@ Code makes the short list. The LLM selects from it and explains. The LLM does no
 
 **Experience** comes from these sources, in this order:
 
-1. Hiscores: boss kills and raid clears. Update once each day, or when the player asks.
+1. Hiscores: boss kills and raid clears. Ask only when a question needs them, and not more than one time each day. This sends the player name to Jagex.
 2. Combat achievements: finished tasks that prove kills or skill.
 3. Player notes: facts that the player gives. Example: `/note add I have 3 Chambers clears and I do not like the Wilderness`.
 
