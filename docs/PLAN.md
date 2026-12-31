@@ -203,7 +203,7 @@ Run on Thursday at 05:00 UTC. The game update is on Wednesday, thus editors have
 2. If the list is much smaller than our copy, stop. Change nothing.
 3. Delete pages that are not in the list. Give pages their new names.
 4. Download only pages with a different revision number, in groups of 50. Save each group in one step. If the check stops, the next check continues there.
-5. Request the list of redirects. Store them as other names of the pages.
+5. Request the lists of redirects (about 900 requests). Store them as other names of the pages.
 6. If something fails, try again after 1 hour. The old data stays.
 
 This replaces the list of recent changes and the monthly comparison: it is one method, and it misses nothing.

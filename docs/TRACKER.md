@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M0 is closed. M1 is next
-- **State:** wiki copy on the server: the start copy was good (200 of 200 pages), 5,840 changed pages downloaded, 37,040 pages in total. The list of other names failed (issue 9), the correction is on the branch `wiki-names`
-- **Next step:** owner merges `wiki-names` and updates the container. The log must show "The wiki copy is up to date". Then he can delete `Wiki/start-copy`. Then page processing and search. Open in M1: a friend links a PC, 7 days of prices with no missing hour. Do not ask the owner for a different voice test before M4
+- **State:** the wiki copy is complete on the server (version `91a8f43`): 37,040 pages, 222,787 other names, 0 pages changed in the second check
+- **Next step:** owner sends `Wiki/pages.db`, so that the search can be tested with the real pages, and deletes `Wiki/start-copy`. Then page processing and search. The price log misses 1 old hour: find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -74,7 +74,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ### M2 Wiki copy
 - [x] Check the start copy, then download only changed pages. Full download with resume as backup
 - [ ] Page processing and data tables
-- [ ] Weekly check, `/wiki update`. Built, 12 tests pass with a false wiki. Not proven on the server
+- [x] Weekly check on the server. A second check downloads 0 pages
+- [ ] `/wiki update` in Discord
 - [ ] Search
 - [ ] Tables: gear by slot, money making methods
 - [ ] Search test with the 42 questions in `tests/questions/search.yaml`. First check the page names
@@ -131,7 +132,7 @@ States: open, fixed, watching.
 | 6 | `error while loading shared libraries: libllama-server-impl.so` | Our container | 1 | Our error. The official image finds its libraries only from the folder `/app`, and we started it from a different folder. The image test accepted an error line as "started" | | Start the model in `/app`. The image test now runs the model server with `--version` and refuses library errors. It fails without the fix | fixed. Model ready on the server in 8 s |
 | 7 | `/status` shows "Something went wrong. The admin can see details in the bot log", and our log shows `Unknown interaction` | Discord | 1 | That text is not in our code and not in the code of the earlier bot. The owner's game bot uses the same bot token, also has `/status`, and answered first | | Our bot gets its own Discord application and token. No reset is necessary, because both programs belong to the owner. The log now explains this case | open |
 | 8 | The build of `main` fails at "Try the image", but the same code passed before | `tests/test_image.sh` | 1 | Our error. `docker logs` with `grep -q` and `pipefail`: the first match closes the pipe, docker fails, and the test says "absent". A check with `!` could pass although the bad text was there | | Read the full log first, then search. Shown with a false docker | watching |
-| 9 | `[wiki] The check stopped: the wiki refused the question (params)` after all pages were downloaded | Wiki copy | 1 | Our error. MediaWiki does not permit `generator=allpages` together with `redirects`. Our false wiki accepted it | | Use the lists `allpages` and `allredirects`, checked in the source of MediaWiki. The false wiki now refuses the old request too. The log shows the reason that the wiki gives | watching |
+| 9 | `[wiki] The check stopped: the wiki refused the question (params)` after all pages were downloaded | Wiki copy | 1 | Our error. MediaWiki does not permit `generator=allpages` together with `redirects`. Our false wiki accepted it | | Use the lists `allpages` and `allredirects`, checked in the source of MediaWiki. The false wiki now refuses the old request too. The log shows the reason that the wiki gives | fixed. Second check on the server is complete |
 
 ## Session notes
 
@@ -167,7 +168,7 @@ States: open, fixed, watching.
 | 2026-12-31 | The upload address can be a name without a port. The uploader finds the port in the DNS entry `_minecraft._tcp` | Owner's request. playit.gg makes this entry also for a TCP tunnel that is not for Minecraft. If the tunnel gets a new port, no new link is necessary |
 | 2026-12-31 | No "still online" message, no online time in Discord. No location, world, combat or health data. The uploader sends only when the account changed | Owner: this is a privacy matter. The first version also sent each minute while the player was logged in, because the plugin gives the inventory a new time with each export |
 | 2026-12-31 | Ask the hiscores only when the player asks something that needs them, not more than one time each day. The command says that it sends the player name | Same privacy reason as for the uploader |
-| 2026-12-31 | Each weekly check compares the revision numbers of all pages. No list of recent changes, no monthly check | Only about 75 requests. One method also finds deleted and moved pages |
+| 2026-12-31 | Each weekly check compares the revision numbers of all pages. No list of recent changes, no monthly check | 970 requests and about 15 minutes, most of them for the 222,787 other names. One method also finds deleted and moved pages |
 
 ## Measurements
 

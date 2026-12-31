@@ -66,6 +66,7 @@ test("the status shows the age of the price log, and a problem", async () => {
   const now = 36_000 + 2 * 3_600;
   assert.equal(priceText(good, now), "✅ Prices: 2,184 hours in the log, newest <t:39600:R>");
   assert.match(priceText({ ...good, missing: 1500 }, now), /^✅.*1,500 hours are not there yet$/);
+  assert.match(priceText({ ...good, missing: 1 }, now), /1 hour is not there yet$/);
   assert.match(priceText(good, now + 3 * 3_600), /^⚠️/);
   assert.match(priceText({ ...good, newest_hour: null, problem: "the field is empty" }, now), /^❌.*the field is empty$/);
   assert.match(priceText(await priceStatus("/does/not/exist"), now), /^⏳/);
