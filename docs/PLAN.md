@@ -189,6 +189,8 @@ Limit: a player can edit their own file and send a false RSN. This is acceptable
 
 ### First download, one time
 
+The owner's earlier bot has a wiki copy from 2026-11-10: all 36,470 articles (from its log), with the revision number of each page. Start from this copy in `Wiki/start-copy`. Do the monthly check on it, and download only the pages that changed. First compare 200 random pages with the wiki. If the copy is damaged, do the full download below.
+
 1. Send a clear User-Agent with a contact name. The wiki asks for this. It also lets them contact the owner before they block the tool.
 2. Get the list of article pages. Do not get redirects as pages; store them as other names for a page.
 3. Get page wikitext in groups of 50, one request at a time, with a pause between requests.
@@ -217,6 +219,12 @@ Each month, compare the full list of page IDs and revision numbers with our copy
 - Use wikitext, not HTML. HTML needs one request for each page.
 - Read information boxes, drop tables, quest requirements and shop tables into data tables. Code can then answer exact questions.
 - Divide other text into parts by heading. Keep the page name, heading and link with each part.
+- Follow redirects, for example "Dragon claw" to "Dragon claws".
+- Bosses with more than one form have numbered fields (`combat1`, `hitpoints1`). An information box can be inside a different box.
+- Some item pages have the same item ID. Keep each page. Do not stop the build.
+- Never cut the end off a long table. Divide it between rows, and repeat the header row in each part. The earlier bot cut long tables and lost data.
+- For "how do I kill X" and "what gear for X", search the strategy pages first. For quest steps, search the quick guides first. Without this rule, the earlier bot found the general page and not the guide.
+- If we use the bge-m3 search model: use CLS pooling and a batch size of 2048. Other settings gave bad results or errors.
 - Known limit: some page content comes from wiki templates and does not show in the wikitext. Put each gap in `TRACKER.md`.
 
 ### Images
@@ -410,14 +418,14 @@ Finish each milestone and its test before you start the next one.
 |---|---|---|
 | **M0** Base and risk test | Repository, container for Unraid, LLM on the RTX 2000E, small voice receive test | LLM answers on the GPU. The memory table has real numbers. The bot records clear speech from an encrypted voice channel. (Checks with 2 speakers, 10 minutes and a reconnect are now in M4.) |
 | **M1** Account data and price log | API, database, gateway, playit tunnel, uploader, hiscores, `/register`, `/account`, `/status`, hourly price log | Two players on two PCs are linked. `/status` shows data less than 2 minutes old. Their data does not mix. The price log has 7 days with no missing hour, after one planned stop. |
-| **M2** Wiki copy | First download, weekly update, search, gear and money making tables | A second update on the same day downloads 0 pages. The correct page is in the top 5 for 36 of 40 test questions. |
+| **M2** Wiki copy | First download, weekly update, search, gear and money making tables | A second update on the same day downloads 0 pages. The correct page is in the top 5 for 38 of 42 test questions. |
 | **M3** Text answers | Answer logic, tools, `/ask`, model test | 34 of 40 test answers are correct. No answer uses another player's data. Only the asker sees the reply. |
 | **M4** Voice | Wake word, STT, TTS, `/join`, `/privacy` | 18 of 20 wake phrases work. Not more than 1 false start in 1 hour of normal talk. The 5 second target is met or accepted by the owner. The bot works for 10 minutes with 2 speakers and hears both after a reconnect. |
 | **M5** Images | Image list, filter, sample of 100, descriptions, images in answers | The owner accepts the sample. 8 of 10 map or diagram questions improve, and no text answer becomes worse. |
 | **M6** Finish | Backups, error alerts by DM, setup guides for the owner and friends, automatic uploader builds | A friend installs the uploader with the guide only. A restore from backup works. |
 | **M7** Market | Full price history, trends, related items, warnings, `/price` history, `/watch` | On past updates, the warnings find the known changed items. Lows and highs agree with the wiki graph for 20 items. |
 
-Later ideas, not in the plan: damage calculator for exact gear comparison, goal tracking ("tell me when I can start Dragon Slayer II"), group ironman shared advice, a small web page.
+Later ideas, not in the plan: damage calculator for exact gear comparison (the earlier bot has one in Python; its tests pass, but nobody compared it with the wiki calculator), goal tracking ("tell me when I can start Dragon Slayer II"), group ironman shared advice, a small web page.
 
 ---
 
@@ -428,7 +436,7 @@ Later ideas, not in the plan: damage calculator for exact gear comparison, goal 
 | R1 | Discord does not document voice receive for bots. It can break. The Python add-on for it has only unmerged fixes for DAVE. The discord.js library can decrypt received audio. | Use discord.js (B1). M0 showed that receive works for 1 speaker. Not proven: 2 speakers, long use, reconnect. Test these at the start of M4. If they fail, voice becomes a push-to-talk or text function. |
 | R2 | A small LLM gives false facts. | Tools, short context, wiki links, 40-question test. |
 | R3 | The wiki team blocks the tool because of high load. | One request at a time, groups of 50, pauses, clear User-Agent with contact, resume function. Never download the full copy two times. |
-| R4 | "Hey Wise Old Man" has no ready-made detector. We must train one. | Train with synthetic speech. Backup: short local STT check at the start of each sentence. This needs approval, because it transcribes other speech. |
+| R4 | "Hey Wise Old Man" has no ready-made detector. We must train one. | The earlier bot tried this with 464 synthetic clips for a different phrase. It reacted to 86% of the wrong phrases. Thus synthetic speech alone is not sufficient: use several thousand clips, and add real recordings from the players' microphones and normal talk. Measure on a live audio stream, not on single clips. Backup: short local STT check at the start of each sentence. This needs approval, because it transcribes other speech. |
 | R5 | A plugin update changes the data format. | Accept 1.x only. Keep sample files as tests. |
 | R6 | Windows shows a warning for the unsigned uploader. | Explain it in the guide. Publish the checksum and the source. |
 | R7 | SQLite can be damaged on Unraid `/mnt/user` shares. | The owner keeps `/mnt/user` because files can overflow to the array. Thus: only one program writes to each database. Do not use SQLite WAL mode. `wiki-sync` builds a new wiki database file and then replaces the old one; `api` only reads it. Check each database at start. Make a daily backup. If damage occurs one time, move only the databases to `/mnt/cache`. |
@@ -453,7 +461,8 @@ Later ideas, not in the plan: damage calculator for exact gear comparison, goal 
 /deploy/unraid  Unraid templates
 /.github      Builds and publishes the container image
 /Dockerfile   The container
-/tests        40 questions, sample account files
+/tests        Search questions, 40 answer questions, sample account files
+/names        Nicknames and pronunciation of OSRS names
 /docs         PLAN.md, TRACKER.md, setup guides
 ```
 
