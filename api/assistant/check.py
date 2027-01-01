@@ -32,7 +32,7 @@ TALKS = [
     [("what should i kill to make money, im kinda new to bossing", r"", r"(?i)corporeal|graardor|twisted bow")],
     [("can i start monkey madness 2", r"(?i)69", r"(?i)70 crafting.{0,30}(?:missing|too low)"), ("which of those items do i have already", r"(?i)pickaxe|hammer", ""), ("ok and which quest should i do first then", "", "")],
     [("how do i start enlightened journey", r"(?i)auguste", ""), ("ok i talked to him, whats the next step", "", r"(?i)all (?:the )?(?:necessary |required )?items")],
-    [("how do i start garden of tranquillity", r"(?i)ellamaria", ""), ("i talked to the wise old man, what now", r"(?i)range of colou?rs", ""), ("ive done the quiz what now?", r"(?i)lyra", r"(?i)range of colou?rs")],
+    [("how do i start garden of tranquillity", r"(?i)ellamaria", ""), ("i talked to the wise old man, what now", r"(?i)range of colou?rs", ""), ("ive done the quiz what now?", r"(?i)lyra", r"(?i)range of colou?rs|you have:|still to get"), ("the onions are growing, what can i do while i wait", r"(?i)kragen", "")],
     [("whats the first step of dragon slayer 2", r"(?i)finished|completed|done", r"(?i)need to reach")],
     [("im doing dragon quest 2, what items do i need to bring?", r"(?is)(?:finished|completed).*seal of passage", "")],
     [("what do i need for song of the elves", r"(?i)mourning", ""), ("how do i start the first quest i am missing", r"(?i)lathas", "")],

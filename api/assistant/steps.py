@@ -18,6 +18,8 @@ COMMON = set("the a an to of and in on at with from for you your it its is are i
              "step steps what whats how after before up out so ok okay yes yep first part everything again continue ready".split())
 NOTE = re.compile(r"(?i)items? (?:required|needed|recommended)|recommended|note:|optional|always have|bring ")
 
+WAITING = re.compile(r"(?i)\b(?:while|meanwhile|meantime|waiting|wait)\b")
+TIME = re.compile(r"(?i)(?:takes?|wait|after) (?:about |around |approximately |up to )?(\d+(?:-\d+)? (?:minutes?|hours?))")
 PROBLEM = re.compile(r"(?i)\b(?:cant|can't|can’t|cannot|couldnt|couldn't|where|how|stuck|lost|not working|doesnt|doesn't|dont|don't|wont|won't|which|why|help)\b")
 
 
@@ -92,7 +94,7 @@ def place(steps: list[Step], last: str, given: Place | None = None) -> int | Non
             value -= 0.01 * min(len(line), 40)
         if given:
             # He speaks most likely about the steps that he got, and not about earlier ones. If two of them fit, the first one.
-            value += 0.5 if inside else -0.2 if n < given.first else 0
+            value += 0.3 if inside else -0.2 if n < given.first else 0
         if value > score:
             best, score = n, value
     if best is None:
@@ -128,7 +130,12 @@ def part(steps: list[Step], start: int) -> tuple[str, int]:
             break
         if new and step.section:
             lines.append(f"[{step.section}]")
-        text = [f"- {_talk(step.text)}", *(f"  - {_talk(line)}" for line in step.below)]
+        line = _talk(step.text)
+        if not step.work:
+            # "Items required" looked like a list of what the player has.
+            line = re.sub(r"(?i)^items? (?:required|needed)(?: for this (?:part|section))?:?\s*", "BRING for this part: ", line)
+            line = re.sub(r"(?i)^always have on you:?\s*", "BRING all the time: ", line)
+        text = [f"- {line}", *(f"  - {_talk(line)}" for line in step.below)]
         lines += text
         size += sum(map(len, text))
         work += step.work
@@ -136,13 +143,18 @@ def part(steps: list[Step], start: int) -> tuple[str, int]:
     return "\n".join(lines), last
 
 
-def next_steps(name: str, steps: list[Step], state: str | None, last: str, given: Place | None) -> tuple[str, Place | None]:
-    """The text for the model, and the steps that the player gets now."""
+def next_steps(name: str, steps: list[Step], state: str | None, last: str, given: Place | None, absent: list[str] | None = None) -> tuple[str, Place | None]:
+    """The text for the model, and the steps that the player gets now. `absent`: items of the quest that his data does not have."""
     sections = list(dict.fromkeys(step.section for step in steps if step.section))
     overview = "All sections in order: " + "; ".join(sections)
     # "I talked to Lyra and planted the onions": the last one of these counts. "but I can't find Kragen" is not done.
     clauses = [c for c in re.split(r"\b(?:and|then|but|now)\b|[,.;?!\n]", last) if _words(c)]
     did = [c for c in clauses if not PROBLEM.search(c)]
+    wait = given and WAITING.search(last) and next((n for n in range(given.last, given.first - 1, -1) if TIME.search(steps[n].text)), None)
+    if wait is not None and wait is not False and (after := next((n for n in range(wait, len(steps)) if steps[n].section != steps[wait].section), None)):
+        text, end = part(steps, after)
+        return (f"{name}. The player waits for this: {steps[wait].text[:160]}\nThese steps come after it. He can try them while he waits:\n{text}\n"
+                f"Say also that he must come back later for the rest of \"{steps[wait].section}\"."), Place(after, end)
     if clauses and not did and (stuck := place(steps, last, given)) is not None:
         return (f"{name}. The player has a PROBLEM with this step, it is not done yet: [{steps[stuck].section}] {_talk(steps[stuck].text)}\n"
                 + "\n".join(f"  - {_talk(line)}" for line in steps[stuck].below)
@@ -162,5 +174,11 @@ def next_steps(name: str, steps: list[Step], state: str | None, last: str, given
     if start >= len(steps):
         return f"{name}. {why} That was the last step: the quest is finished after it.", Place(len(steps) - 1, len(steps) - 1)
     text, end = part(steps, start)
+    extra = ""
+    needed = " ".join(" ".join((s.text, *s.below)) for s in steps[start:end + 1]).lower()
+    if lacks := [item for item in absent or [] if item.lower().rstrip("s") in needed]:
+        extra += f"\nHis data does not have: {', '.join(lacks)}. Ask him to check this."
+    if (time := TIME.search(text)) and end + 1 < len(steps):
+        extra += f"\nSomething here takes {time.group(1)}. Tell him that he can ask \"what can I do while I wait\"."
     return (f"{name}, {round(100 * start / len(steps))}% done. {why}\nNEXT STEPS. Give him all of these, in this order, and no other steps:\n{text}\n"
-            f"Sections after this: {'; '.join(s for s in sections if s not in [x.section for x in steps[:end + 1]]) or 'none'}"), Place(start, end)
+            f"Sections after this: {'; '.join(s for s in sections if s not in [x.section for x in steps[:end + 1]]) or 'none'}{extra}"), Place(start, end)
