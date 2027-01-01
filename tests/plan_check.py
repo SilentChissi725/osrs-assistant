@@ -20,6 +20,9 @@ class NoTools:
     def label(call):
         return call["tool"]
 
+    def meant(self, question):
+        return {}
+
     async def run(self, call):
         return "nothing"
 

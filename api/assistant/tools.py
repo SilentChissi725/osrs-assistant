@@ -24,6 +24,7 @@ quest_steps {"quest", "last"}: how to start a quest, and its next steps. Use it 
 next_quests {}: which quests this player can do now, and which are near.
 read_page {"page", "about"}: read one wiki page. Good pages: "<Boss>/Strategies" for gear and tactics, "<Item>" for stats and sources, "<Skill> training", "Money making guide". "about" says which part you need.
 my_gear {"style"}: the best melee, ranged or magic gear that this player has, for each slot, with special effects, prayers, potions and food. Use it for each question about gear or setups.
+upgrades {"style"}: better melee, ranged or magic gear that this player can wear and buy with his money now. Use it for "what should I upgrade".
 my_items {"names"}: how many of some items the player has. Example: "shark, prayer potion". Empty: the most valuable items.
 my_progress {"about", "words"}: diaries, combat achievements, slayer or the quest list of this player. "words" is a name, or empty for a list.
 my_kills {}: how often the player killed each boss. Use it to know if the player is a beginner at bosses.
@@ -45,6 +46,7 @@ FORMS = [
     _form("next_quests"),
     _form("read_page", page=_text, about=_text),
     _form("my_gear", style={"enum": list(STYLES)}),
+    _form("upgrades", style={"enum": list(STYLES)}),
     _form("my_items", names=_text),
     _form("my_progress", about={"enum": ["quests", "diaries", "combat achievements", "slayer"]}, words=_text),
     _form("my_kills"),
@@ -73,6 +75,7 @@ class Tools:
             "next_quests": lambda: "Looking which quests you can do",
             "read_page": lambda: f"Reading: {call['page']}",
             "my_gear": lambda: f"Looking at your {call['style']} gear",
+            "upgrades": lambda: f"Looking for better {call['style']} gear for your money",
             "my_items": lambda: f"Looking in your bank: {call['names']}",
             "my_progress": lambda: f"Looking at your {call['about']}",
             "my_kills": lambda: "Looking at your boss kills",
@@ -82,7 +85,7 @@ class Tools:
 
     async def run(self, call: dict[str, Any]) -> str:
         tool = call["tool"]
-        if tool.startswith("my_") and not self.player:
+        if (tool.startswith("my_") or tool == "upgrades") and not self.player:
             return "No account of the player is linked. General advice only. The player can link one with /register."
         if tool == "quest_check":
             text, page = self.quests.check(label(re.sub(r"(?i)/(quick|full) guide$", "", self._title(call["quest"]) or call["quest"])))
@@ -94,11 +97,15 @@ class Tools:
         if tool == "next_quests":
             return self.quests.next()
         if tool == "search_wiki":
-            return mark(self._search(call["query"]), self.player, self.quests)
+            return self._facts(self._search(call["query"]))
         if tool == "read_page":
-            return mark(self._read(call["page"], call["about"]), self.player, self.quests)
+            return self._facts(self._read(call["page"], call["about"]))
         if tool == "my_gear":
             return self.player.gear(call["style"], self.search.gear)
+        if tool == "upgrades":
+            if self.player.alone:
+                return "This player is an ironman: he cannot buy gear. Use my_gear, and search_wiki for the ironman guide of the next upgrade."
+            return self.player.upgrades(call["style"], self.search.all_gear(), self.prices.exact)
         if tool == "my_items":
             return self.player.find(call["names"], self._title)
         if tool == "my_progress":
@@ -115,6 +122,28 @@ class Tools:
         """The correct name for a nickname or an old name."""
         page = self.search.page_of(name)
         return self.search.pages[page][0] if page else None
+
+    def meant(self, question: str) -> dict[str, str]:
+        return self.search.meant(question)
+
+    def _facts(self, text: str) -> str:
+        """Writes into a wiki text what it means for this player: what he has, and what he cannot kill yet."""
+        if not self.player:
+            return text
+        slayer = self.player.levels().get("Slayer")
+
+        def drop(match: re.Match[str]) -> str:
+            page = self.search.page_of(match[1])
+            first = self.search.db.execute("SELECT text FROM parts WHERE page = ? ORDER BY id LIMIT 1", (page,)).fetchone() if page else None
+            level = re.search(r"Slayer level needed: (\d+)", first[0]) if first else None
+            return f"{match.group()} (needs {level[1]} Slayer)" if level and slayer and int(level[1]) > slayer else match.group()
+
+        text = re.sub(r"dropped by ([^(\n\[]+?)(?= \(|\n|$)", drop, text)
+        own = self.player.items()
+        for title in dict.fromkeys(re.findall(r"^\[([^\]>]+?)(?: > [^\]]*)?\]$", text, re.M)):
+            if title in own:
+                text += f"\n[The player HAS this already: {title} x{own[title]['quantity']}]"
+        return mark(text, self.player, self.quests)
 
     def _opened(self, title: str, link: str) -> None:
         self.pages[title] = link

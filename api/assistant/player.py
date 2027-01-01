@@ -177,6 +177,38 @@ class Player:
             return f"The player has no {style} gear, or the bank is not known."
         return "\n".join([f"The {style} gear that the player HAS, for each slot. USE = his best item for {style}:", *lines, self.prayer(style), self.supplies()])
 
+    def upgrades(self, style: str, everything: dict[str, dict[str, Any]], price: Callable[[str], tuple[int, int] | None], each: int = 3) -> str:
+        """Better gear that the player can wear and buy now, by its numbers. Not weapons: their speed and effects decide."""
+        attack, strength, factor = STYLES[style]
+        levels, own = self.levels(), self.items()
+        coins = own.get("Coins", {}).get("quantity", 0) + 1000 * own.get("Platinum token", {}).get("quantity", 0)
+
+        def worth(numbers: dict[str, Any]) -> float:
+            return max(numbers[a] for a in attack) + factor * numbers[strength] + 0.5 * numbers["prayer"]
+
+        now: dict[str, tuple[float, str]] = {}
+        for name in own:
+            numbers = everything.get(name)
+            if numbers and all(levels.get(s, 99) >= n for s, n in numbers["needs"].items()):
+                now[numbers["slot"]] = max(now.get(numbers["slot"], (0.0, "")), (worth(numbers), name))
+        found: dict[str, list[tuple[float, str]]] = {}
+        for name, numbers in everything.items():
+            slot = numbers["slot"]
+            if slot in ("weapon", "2h", "ammo") or name in own or any(levels.get(s, 99) < n for s, n in numbers["needs"].items()):
+                continue
+            have, old = now.get(slot, (0.0, ""))
+            gain = worth(numbers) - have
+            if gain < 1 or not (cost := price(name)) or cost[0] > coins:
+                continue
+            hit, power = max(numbers[a] for a in attack), numbers[strength]
+            facts = f"{style} {hit:+}" + (f", {'magic damage' if style == 'magic' else 'strength'} +{power}" if power else "") + (f", prayer +{numbers['prayer']}" if numbers["prayer"] > 0 else "")
+            found.setdefault(slot, []).append((gain, f"{name} ({facts}) for {amount(cost[0])} coins" + (f", instead of {old}" if old else ", the slot is empty now")))
+        if not found:
+            return f"With {amount(coins)} coins, nothing on the Grand Exchange is clearly better than the {style} gear of the player. Saving for a weapon is possibly the best."
+        order = sorted(found, key=lambda slot: -max(found[slot])[0])
+        return (f"Better {style} gear that the player can wear and buy with {amount(coins)} coins, the largest gain first. Weapons are not in this list, and quests for an item are not checked:\n"
+                + "\n".join(f"{slot}: " + "; ".join(text for _, text in sorted(found[slot], reverse=True)[:each]) for slot in order))
+
     def prayer(self, style: str) -> str:
         levels = self.levels()
         can = [(name, needs) for prayer, defence, name, needs in PRAYERS[style] if levels.get("Prayer", 1) >= prayer and levels.get("Defence", 1) >= defence]

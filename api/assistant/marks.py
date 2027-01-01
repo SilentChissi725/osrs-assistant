@@ -14,7 +14,7 @@ SKILLS = "Attack|Strength|Defence|Ranged|Prayer|Magic|Runecraft|Construction|Hit
 # "+10 Prayer", "20 Magic damage" and "50 Hitpoints restored" are not levels.
 NOT_A_LEVEL = r"(?! (?:damage|bonus|xp|experience|points?|potions?|accuracy|attack|strength|defence|per|each|restored|left|remaining|caps?e?|drain))"
 BEFORE = re.compile(rf"(?<![\d.,+\-/x%])\b([1-9]\d)\+? ({SKILLS})\b{NOT_A_LEVEL}(?: level)?")
-AFTER = re.compile(rf"\b({SKILLS}) (?:level )?(?:of )?(?:at least )?([1-9]\d)\b(?![\d%.,]\d|%)")
+AFTER = re.compile(rf"\b({SKILLS}) (?:level )?(?:of |needed: |required: )?(?:at least )?([1-9]\d)\b(?![\d%.,]\d|%)")
 
 
 def mark(text: str, player: Player | None, quests: Quests | None) -> str:

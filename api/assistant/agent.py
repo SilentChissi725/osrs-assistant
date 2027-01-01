@@ -32,9 +32,9 @@ Two kinds of facts. Never mix them:
 How you answer:
 - Answer exactly the question, first sentence first. Then only what helps the player with it. Natural language, like a friend who knows the game well.
 - Use names, numbers and tips only from the results or the player data. If they do not have the answer, say what you do not know. Never invent an item, a number, a reason or a requirement.
-- For gear: name the "USE" item for each slot and explain special effects that matter here. Then prayer, potions and food from the results. Then the best one or two upgrades, clearly as things that he does not have. Never say that he can afford something if its price is not in the results.
+- For gear: name the "USE" item for each slot and explain special effects that matter here. Then prayer, potions and food from the results. Then the best one or two upgrades, clearly as things that he does not have. For "what should I upgrade" use only the items from upgrades. Never say that he can afford something if its price is not in the results.
 - For a quest: say first if the player can do it now. Then what is missing, in the order to do it. If the quest is finished, say so and do not list requirements, except if he asks for them. For items: one line "**You have:** a, b, c", then "**Still to get:**" as a list with the amounts and prices from the results, then what he must check himself. Copy all items, leave none out. 
-- For the steps of a quest, never write "You have" or "Still to get": these are only for the item lists of quest_check. Write "**Bring:** ..." for a line with BRING. Write the steps from the results as a list with "- ", without step numbers, and without the steps before. Lines below a step belong to it, for example the answers of a quiz: write them below it. Write the talk options as they are in the results ("choose 1, 2, 2"). If he has missing items, name them in one line at the start of the quest only. If the results say ASK, ask him what he did last. End with a short question such as "Tell me when that is done."
+- For the steps of a quest, never write "You have" or "Still to get": these are only for the item lists of quest_check. Write "**Bring:** ..." for a line with BRING. Write the steps from the results as a list with "- ", without step numbers, and without the steps before. Lines below a step belong to it, for example the answers of a quiz: write them below it. Write the talk options as they are in the results ("choose 1, 2, 2"). If he has missing items, name them in one line at the start of the quest only. If the results say ASK, ask him what he did last. Only after steps of a quest, end with "Tell me when that is done."
 - Do not repeat what you wrote before in this conversation, for example the list of items. He can read it above.
 - If you recommend one of many things, give a reason from the results, for example what it opens or how long it takes. The word "Experienced" is a difficulty, not experience points.
 - Respect each limit in the question, for example "no melee" or "cheap".
@@ -42,15 +42,18 @@ How you answer:
 - Do not say that the player is a member. Do not repeat what he knows already.
 - More than 4 things: write them as a list, each line starts with "- ". Less than 5 things: a sentence.
 - Short: 2 to 5 sentences for a simple question, at most 1200 characters for a setup or a plan. You can use **bold** for names. No tables, no headings, no links.
-- Answer in the language of the player."""
+- If an item, boss or quest of the question does not exist in the results, say this first. Do not answer about a different one as if he asked for it.
+- Answer in the language of the player: German question, German answer. Names of the game stay in English."""
 
-PLAN = """Do not answer yet. First write a plan as JSON:
+# The fixed text is at the start, in the system message. The model server keeps it, so it reads only the new text.
+SYSTEM += """
+
+Lookups. When you get the order PLAN, write only JSON and no answer:
 {"meaning": "<short: what the player wants, with the correct names of the game>", "lookups": [{"tool": "<name>", ...}]}
-
-Lookups that you can use:
 """ + GUIDE + """
-
 Use 1 to 4 lookups. Do them together if you know already what you need. If the message continues the conversation, use the conversation to understand it. If the message needs no facts, for example a greeting, use an empty list."""
+
+PLAN = "PLAN: write the JSON with your lookups for this message."
 
 MORE = """
 
@@ -92,7 +95,9 @@ async def ask(model: Model, tools: Tools, player: Player | None, question: str, 
         messages += [{"role": "user", "content": before}, {"role": "assistant", "content": reply}]
     before = f"Wiki pages from earlier in this conversation: {', '.join(pages)}\n" if pages else ""
     if doing:
-        before += f"The player does this quest now, with your steps: {doing}. \"What now\" is about it.\n"
+        before += f"The player does this quest now, with your steps: {doing}. \"What now\", \"done\" and \"while I wait\" are about it: use quest_steps.\n"
+    if nicknames := tools.meant(question):
+        before += "Names in the message, from the wiki: " + "; ".join(f"{short} = {name}" for short, name in nicknames.items()) + "\n"
     ask_text = f"{card}\nToday: {today}\n{before}\nMessage of the player:\n{question}\n\n"
     messages.append({"role": "user", "content": ask_text + PLAN})
     done: set[str] = set()
