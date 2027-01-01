@@ -14,7 +14,7 @@ from .gear import gear
 from .money import method
 from .quests import is_quest, label, quest
 
-FORMAT = 4  # Change this number if the content of search.db changes. Then the next start builds it again.
+FORMAT = 5  # Change this number if the content of search.db changes. Then the next start builds it again.
 MAX_PART = 1600  # characters
 
 TABLES = """
@@ -116,6 +116,9 @@ def build(source: Path, target: Path) -> dict[str, float]:
     db.executescript("PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;" + TABLES + "BEGIN;")
     ids = {title: id for id, title, _ in rows}
     quests = {title: label(title) for title, code in codes.items() if is_quest(title, code)}
+    labels = set(quests.values())
+    things = {title.lower(): title for title, code in codes.items() if re.search(r"\{\{Infobox (?:Item|Bonuses)\b", code, re.I)}
+    things.update({name.lower(): title for name, title, _ in redirects if title.lower() in things and name.lower() not in things})
     number = 0
     for id, title, _ in rows:
         code = codes[title]
@@ -125,7 +128,7 @@ def build(source: Path, target: Path) -> dict[str, float]:
             db.execute("INSERT INTO gear VALUES (?, ?, ?, ?, ?)", (id, *wearable))
         if title.startswith("Money making guide/") and (way := method(code)):
             db.execute("INSERT INTO money VALUES (?, ?)", (id, way))
-        if title in quests and (needs := quest(code, set(quests.values()))):
+        if title in quests and (needs := quest(code, labels, things)):
             db.execute("INSERT INTO quests VALUES (?, ?, ?)", (id, quests[title], needs))
         where = origin.get(title.lower(), [])
         if where:

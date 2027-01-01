@@ -23,10 +23,6 @@ def label(title: str) -> str:
     return re.sub(r" \((?:mini)?quest\)$", "", title)
 
 
-def _links(text: str) -> list[str]:
-    return [name.split("#")[0].replace("_", " ").strip() for name in re.findall(r"\[\[([^\[\]|]+)", text)]
-
-
 def _text(line: str) -> str:
     line = re.sub(r"<!--.*?-->|<ref[^>]*/>|<ref.*?</ref>", "", line, flags=re.S)
     line = re.sub(r"\{\{SCP\|\s*([^|{}]+)\|\s*(\d[^|{}]*)[^{}]*\}\}", r"\2 \1", line, flags=re.I)
@@ -34,15 +30,48 @@ def _text(line: str) -> str:
     line = re.sub(r"\{\{plink[pt]?\|([^|{}]+)[^{}]*\}\}", r"\1", line, flags=re.I)
     line = re.sub(r"\[\[(?:[^\[\]|]*\|)?([^\[\]]*)\]\]", r"\1", line)
     line = " ".join(re.sub(r"\{\{[^{}]*\}\}|'{2,}|<[^>]+>|^[*# ]+", " ", line).split())
-    return re.sub(r"\b(\d+ )(\w+) \2\b", r"\1\2", line)  # "13 Magic Magic"
+    return re.sub(r"\b([\d,]+ )(\w+) \2\b", r"\1\2", line)  # "13 Magic Magic"
 
 
 def _lines(text: str) -> list[str]:
     return [line for line in text.split("\n") if line.strip(" *")]
 
 
-def quest(code: str, labels: set[str]) -> str | None:
-    """`labels`: the names of all quests. Other links in the requirements are places or items."""
+def _item(line: str, things: dict[str, str]) -> dict[str, object]:
+    """One line of the item list. `names`: any one of them is sufficient. `exact`: the name of an item, not of a group such as "axe"."""
+    text = _text(line)
+    main = re.sub(r"\([^()]*\)|\(.*", "", re.sub(r"\[\[([^\[\]|]+) \(([^\[\]|()]*)\)", r"[[\1 \2", line))
+    names = [name.split("#")[0].replace("_", " ").strip() for name in re.findall(r"\[\[([^\[\]|]+)", main)]
+    between = re.sub(r"\[\[[^\[\]]*\]\]", "x", main)
+    if not re.search(r"/|\bor\b|,|\band\b", between, re.I):
+        names = names[:1]  # The others are only an explanation.
+    known = [things[name.lower()] for name in names if name.lower() in things]
+    count = re.match(r"(?:at least |about )?(\d[\d,]*)", _text(main), re.I)
+    return {"text": text, "names": known or names, "exact": bool(known), "count": int(count.group(1).replace(",", "")) if count else 1,
+            "later": bool(re.search(r"(?i)(?:obtain\w*|found|given|received) (?:during|in) the quest|during the quest", text))}
+
+
+def _items(code: str, things: dict[str, str]) -> list[dict[str, object]]:
+    lines = [line for line in _lines(code) if _text(line) and not re.fullmatch(r"(?i)none\.?", _text(line))]
+    depths = [re.match(r"[* ]*", line).group().count("*") for line in lines]
+    found = []
+    for n, line in enumerate(lines):
+        item = _item(line, things)
+        # "All tool leprechaun tools", and then each tool in its own line: the first line is only a title.
+        title = n + 1 < len(lines) and depths[n + 1] > depths[n]
+        if not (title and not item["exact"] and not item["text"].endswith(":")):
+            found.append(item)
+    return found
+
+
+def _rewards(code: str) -> dict[str, object]:
+    named = _fields((_find(code, "Quest rewards") or _find(code, "quest rewards"))[2:-2])
+    points = re.search(r"\d+", named.get("qp", ""))
+    return {"points": int(points.group()) if points else 0, "rewards": [_text(line) for line in _lines(named.get("rewards", ""))][:8]}
+
+
+def quest(code: str, labels: set[str], things: dict[str, str]) -> str | None:
+    """`things`: all names of items in small letters, with the correct name. `labels`: the names of all quests. Other links in the requirements are places or items."""
     box = _find(code, "Quest details") or _find(code, "quest details")
     if not box:
         return None
@@ -71,10 +100,9 @@ def quest(code: str, labels: set[str]) -> str | None:
                 quests.extend(earlier)
             elif depth <= 2 or not earlier:  # A deeper quest is a requirement of a different quest.
                 other.append(_text(line))
-    items = [[_text(line), [n for n in _links(line)][:6]] for line in _lines(named.get("items", "")) if not re.fullmatch(r"(?i)none\.?", _text(line))]
     return json.dumps({
         "start": _text(named.get("start", "")), "difficulty": _text(named.get("difficulty", "")), "length": _text(named.get("length", "")),
-        "levels": levels, "quests": list(dict.fromkeys(quests)), "other": other[:12], "items": items[:45],
+        "levels": levels, "quests": list(dict.fromkeys(quests)), "other": other[:12], "items": _items(named.get("items", ""), things)[:45], **_rewards(code),
         "recommended": [_text(line) for line in _lines(named.get("recommended", ""))][:12],
         "kills": [_text(line) for line in _lines(named.get("kills", "")) if "none" not in line.lower()[:8]][:20],
     }, ensure_ascii=False)

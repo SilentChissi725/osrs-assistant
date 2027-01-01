@@ -11,7 +11,7 @@ import sqlite3
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
-from assistant.agent import ask
+from assistant.agent import ask, sources
 from assistant.bosses import difficulty
 from assistant import check
 from assistant.marks import mark
@@ -55,13 +55,23 @@ PAGES = {
 *{{SCP|Magic|99}} or a [[light source]]
 *100 [[Kudos]]
 |items = *A [[pickaxe]] (any)
-*[[Lemon]]
+*An [[axe]]
+*All [[tools]]
+**[[Rope]]
+*30 [[Lemon]]s
+*500 [[Shark]]s
+*A [[Twisted bow|bow]]/[[Dragon crossbow]]
+*[[Spade]], [[Lemon]]
+*[[Rope]] (obtainable during the quest)
+*[[Grapes]] (obtainable during the quest)
+*[[Food]]
 |kills = *[[Kruk]] (level 207)
 }}""",
     "Monkey Madness II/Quick guide": "{{Infobox Quest|name = x}}\n==Walkthrough==\nTalk to Narnode, then to [[Garkor]].",
     "Monkey Madness I": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Master|length = Long|requirements = * Completion of [[The Grand Tree]]}}",
     "The Grand Tree": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Experienced|length = Long}}",
-    "Recipe for Disaster/Freeing Evil Dave": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Special|length = Short|requirements = {{SCP|Cooking|25}}}}",
+    "Recipe for Disaster/Freeing Evil Dave": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Special|length = Short|requirements = {{SCP|Cooking|25}} {{Boostable|yes}}}}",
+    **{name: "{{Infobox Item|name = x}}" for name in ("Lemon", "Shark", "Rope", "Spade", "Grapes", "Uncut dragonstone")},
     "Salve amulet(ei)": gear("neck", "The '''Salve amulet(ei)''' gives a 20% increase in accuracy and damage against [[undead]] monsters.<ref>10% x</ref>", prayer=3),
     "Money making guide/Killing Vorkath": """{{Mmgtable
 |Activity = Killing [[Vorkath]]
@@ -190,16 +200,21 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("high enough: 70 Crafting, 15 Agility.", text)
         self.assertIn("NOT finished, in this order: Monkey Madness I; Recipe for Disaster - Evil Dave.", text)
         self.assertIn("not checked: 99 Magic or a light source; 100 Kudos.", text)
-        self.assertIn("that the player HAS: A pickaxe (any)\n", text)
-        self.assertIn("(not in his bank or inventory): Lemon", text)
+        self.assertIn("that the player HAS: A pickaxe (any); Rope; A bow/Dragon crossbow; Rope (obtainable during the quest)\n", text)
+        self.assertIn("still GET: 30 Lemons; 500 Sharks [has only 400]\n", text)
+        self.assertIn("gets during the quest: Grapes", text)
+        self.assertIn("CHECK this himself: An axe; Spade, Lemon; Food\n", text)  # a pickaxe is not an axe
         self.assertIn("can NOT finish", text)
         self.assertIn("First quest to do: Monkey Madness I. Start: Talk.", text)
         self.assertEqual(self.tools.read, ["Monkey Madness II"])
         self.assertIn("State for this player: finished", await self.tools.run({"tool": "quest_check", "quest": "The Grand Tree"}))
         self.assertIn("no quest", await self.tools.run({"tool": "quest_check", "quest": "the grumblor war"}))
         ready = await self.tools.run({"tool": "next_quests"})
-        self.assertIn("not finished: Recipe for Disaster - Evil Dave", ready)
-        self.assertIn("finish now: Monkey Madness I (Master, long)", ready)
+        self.assertIn("not finished:\n- Recipe for Disaster - Evil Dave (", ready)
+        self.assertIn("quests first:\n- Monkey Madness I (difficulty Master; length long; 0 quest points; necessary for Monkey Madness II)", ready)
+        lower = {**PLAYER, "skills": {**PLAYER["skills"], "Cooking": {"level": 23}}}
+        boost = Tools(self.box.fresh(), Player("B", {**lower, "quests": {"entries": [{"name": "Recipe for Disaster - Evil Dave", "state": "NOT_STARTED"}]}}, NOW), Prices(self.folder), no_kills)
+        self.assertIn("boost (at most 3 levels):\n- Recipe for Disaster - Evil Dave", await boost.run({"tool": "next_quests"}))
         nobody = Tools(self.box.fresh(), None, Prices(self.folder), no_kills)
         self.assertIn("Levels: 69 Slayer", await nobody.run({"tool": "quest_check", "quest": "Monkey Madness II"}))
 
@@ -208,8 +223,20 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         text = await Tools(self.box.fresh(), Player("X", done, NOW, lambda: NOW), Prices(self.folder), no_kills).run({"tool": "quest_check", "quest": "mm2 monkey madness 2"[4:]})
         self.assertIn("State for this player: finished", text)
         self.assertIn("different account", text)
-        self.assertIn("must still GET (not in his bank or inventory): Lemon", text)
+        self.assertIn("must still GET: 30 Lemons", text)
         self.assertNotIn("too LOW", text)
+
+    async def test_an_item_that_the_model_forgets_comes_back(self):
+        check = [{"tool": "quest_check", "quest": "Monkey Madness II"}]
+        reply = (await self.ask(Script(check, reply="**You have:** a pickaxe, rope\n**Still to get:**\n- 500 sharks\n- lemons")))[-1]["answer"]
+        self.assertTrue(reply.endswith("lemons\n\n**You also have:** Dragon crossbow"), reply)
+        self.tools = Tools(self.box.fresh(), self.player, Prices(self.folder), no_kills)
+        reply = (await self.ask(Script(check, reply="No, you need 69 Slayer first.")))[-1]["answer"]
+        self.assertEqual(reply, "No, you need 69 Slayer first.")
+
+    def test_sources_know_whole_names(self):
+        pages = {"Dragon Slayer I": "1", "Dragon Slayer II": "2"}
+        self.assertEqual([s["title"] for s in sources(pages, list(pages), "You finished **Dragon Slayer II**.")], ["Dragon Slayer II"])
 
     async def test_marks_show_what_the_player_does_not_have(self):
         def marked(text):

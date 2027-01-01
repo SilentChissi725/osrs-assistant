@@ -53,7 +53,7 @@ FORMS = [
 class Tools:
     def __init__(self, search: Search, player: Player | None, prices: Prices, kills: Callable[[], Awaitable[str]]) -> None:
         self.search, self.player, self.prices, self.kills = search, player, prices, kills
-        self.quests = Quests(search.quests(), player)
+        self.quests = Quests(search.quests(), player, prices.exact)
         self.pages: dict[str, str] = {}  # title and link of the pages that the model saw, for the sources
         self.read: list[str] = []  # the pages that it opened itself
 
@@ -128,6 +128,9 @@ class Tools:
         return "\n\n".join(dict.fromkeys(lines))
 
     def _read(self, page: str, about: str) -> str:
+        quest, _, guide = page.partition("/")
+        if guide.lower().endswith("guide") and not self.search.page_of(page) and (name := self.quests.name(label(self._title(quest) or quest))):
+            page = self.quests.known[name]["page"] + "/Quick guide"  # "Dragon Quest 2/Quick guide"
         found = self.search.read(page, about, MAX_RESULT)
         if not found:
             return f'There is no page "{page}".\n' + self._search(f"{page} {about}")

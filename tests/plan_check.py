@@ -6,6 +6,7 @@ import asyncio
 
 from assistant import agent
 from assistant.model import LlamaServer
+from assistant.quests import Quests
 
 agent.SYSTEM = agent.PLAN = agent.MORE = "Once upon a time"
 
@@ -13,6 +14,7 @@ agent.SYSTEM = agent.PLAN = agent.MORE = "Once upon a time"
 class NoTools:
     pages: dict[str, str] = {}
     read: list[str] = []
+    quests = Quests({}, None)
 
     @staticmethod
     def label(call):
