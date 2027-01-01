@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Callable
 
-from .player import Player
+from .player import Player, amount
 
 STATES = {"FINISHED": "finished", "IN_PROGRESS": "started, not finished", "NOT_STARTED": "not started"}
+
+BOOST = 3  # Common boosts, such as a stew or a potion, give at least this.
+# Different items for the same work.
+SAME = {"saw": ("crystal saw", "amy's saw"), "hammer": ("imcando hammer",), "secateurs": ("magic secateurs",), "rope": ("bow rope",)}
 
 
 def _simple(name: str) -> str:
@@ -23,10 +27,24 @@ def _start(quest: dict[str, Any]) -> str:
     return quest["start"].replace(" on the of ", " in ")
 
 
+def _together(text: str, names: list[str]) -> bool:
+    """If a line asks for more than one thing at the same time."""
+    main = re.sub(r"\(.*", "", text.lower())
+    for name in names:
+        main = main.replace(name.lower(), "x")
+    return not re.search(r"\bor\b|/", main) and bool(re.search(r",|\band\b", main))
+
+
 class Quests:
-    def __init__(self, known: dict[str, dict[str, Any]], player: Player | None) -> None:
+    def __init__(self, known: dict[str, dict[str, Any]], player: Player | None, price: Callable[[str], tuple[int, int] | None] = lambda name: None) -> None:
         self.known = known
         self.player = player
+        self.price = price
+        self.must: dict[str, list[list[str]]] = {"has": [], "get": []}  # items that the answer must not forget
+        self.own: dict[str, int] = {}
+        for name, item in (player.items() if player else {}).items():
+            name = re.sub(r"\s*\(\d+\)$", "", name.lower())  # "Watering can(8)"
+            self.own[name] = self.own.get(name, 0) + item["quantity"]
         data = player.data if player else {}
         quests = data.get("quests") or {}
         self.states = {_simple(str(q.get("name"))): str(q.get("state")) for q in quests.get("entries") or []}
@@ -77,16 +95,60 @@ class Quests:
         walk(name)
         return found
 
-    def _items(self, items: list[list[Any]]) -> str:
-        """Marks the items that the player has. A name on the wiki can be general: "A pickaxe"."""
-        own = [name.lower() for name in self.player.items()] if self.player else []
-        have, rest = [], []
-        for text, links in items:
-            names = [link.lower().split(" (")[0] for link in links[:1]]
-            (have if any(name in item for name in names if len(name) > 2 for item in own) else rest).append(text[:110])
-        if not own:
-            return f"Items: {'; '.join(rest)}"
-        return f"Items for the quest that the player HAS: {'; '.join(have) or 'none'}\nItems for the quest that he must still GET (not in his bank or inventory): {'; '.join(rest) or 'none'}"
+    def _count(self, names: list[str], exact: bool) -> int:
+        """How many the player has of these items together."""
+        total = 0
+        for own, number in self.own.items():
+            for name in names:
+                low = name.lower()
+                # "axe" is a group: "Rune axe" is good, "Rune pickaxe" is not. "Uncut dragonstone" is not a dragonstone.
+                if own == low or own in SAME.get(low, ()) or (not exact and re.search(rf"(?<!\w){re.escape(low)}s?$", own)):
+                    total += number
+                    break
+        return total
+
+    def _items(self, items: list[dict[str, Any]]) -> str:
+        if not self.own:
+            return "Items: " + _list([item["text"][:110] for item in items])
+        have, get, later, unsure = [], [], [], []
+        for item in items:
+            text, names, count = item["text"][:110], item["names"], item["count"]
+            number = self._count(names, item["exact"])
+            if number and len(names) > 1 and _together(text, names) and not all(self._count([name], item["exact"]) for name in names):
+                unsure.append(text)  # "Black full helm, platebody and platelegs": he has only some of them.
+            elif number >= count:
+                have.append(text)
+                self.must["has"].append([name for name in names if self._count([name], item["exact"])] or names)
+            elif item["later"]:
+                later.append(text)
+            elif item["exact"]:
+                cost = "" if self.player.alone else self._cost(names, count - number)
+                get.append(text + (f" [has only {number}]" if number else "") + cost)
+                self.must["get"].append(names)
+            else:
+                unsure.append(text)
+        lines = [f"Items for the quest that the player HAS: {_list(have) or 'none'}", f"Items for the quest that he must still GET: {_list(get) or 'none'}"]
+        if later:
+            lines.append(f"Items that he gets during the quest: {_list(later)}")
+        if unsure:
+            lines.append(f"Not clear, the player must CHECK this himself: {_list(unsure)}")
+        return "\n".join(lines)
+
+    def _cost(self, names: list[str], count: int) -> str:
+        found = [price[0] for name in names if (price := self.price(name))]
+        return f" [about {amount(min(found) * count)} coins]" if found else ""
+
+    def forgotten(self, reply: str) -> str:
+        """A small model sometimes leaves one item out of a long list. This gives the line that is missing."""
+        low = reply.lower()
+        lines = []
+        for kind, title in (("has", "You also have"), ("get", "You also need")):
+            names = self.must[kind]
+            absent = [n for n in names if not any(all(word.rstrip("s") in low for word in name.lower().split()) for name in n)]
+            # Only if the answer is a list of these items at all.
+            if absent and len(names) - len(absent) >= max(2, len(names) / 2):
+                lines.append(f"**{title}:** {', '.join(' or '.join(n[:3]) for n in absent)}")
+        return "\n".join(lines)
 
     def check(self, text: str) -> tuple[str, str | None]:
         """The answer, and the wiki page."""
@@ -135,21 +197,35 @@ class Quests:
         """Which quests the player can do now, and which are near."""
         if not self.states or not self.levels:
             return "The quests of this player are not known."
-        started, ready, near = [], [], []
-        for name, quest in self.known.items():
-            state = self.state(name)
-            if state is None or state == "FINISHED":
-                continue  # Quests that the plugin does not know are possibly not in the game yet.
-            short, before = self.short(name), self.before(name)
-            entry = f"{name} ({quest['difficulty']}, {quest['length'].lower() or 'unknown length'})"
-            if state == "IN_PROGRESS":
-                started.append(entry + (f" [needs {', '.join(short)}]" if short else ""))
-            elif not short and not before:
-                ready.append(entry)
-            elif len(short) + len(before) <= 2:
-                near.append(f"{entry} [needs {', '.join(short + before)}]")
+        missing = {name for name in self.known if self.state(name) in ("NOT_STARTED", "IN_PROGRESS")}  # None: possibly not in the game yet.
+        before = {name: self.before(name) for name in missing}
+        started, ready, boost, near = [], [], [], []
+        for name in missing:
+            quest = self.known[name]
+            opens = sorted(other for other in missing if name in before[other])
+            facts = [f"difficulty {quest['difficulty']}", f"length {quest['length'].lower() or 'unknown'}", f"{quest['points']} quest points"]
+            if opens:
+                facts.append(f"necessary for {', '.join(opens[:4])}" + (f" and {len(opens) - 4} more" if len(opens) > 4 else ""))
+            order = (-len(opens), name)
+            entry = f"{name} ({'; '.join(facts)})"
+            short = self.short(name)
+            gaps = [quest["levels"][skill][0] - self.levels.get(skill, 0) for skill in quest["levels"] if self.levels.get(skill, 0) < quest["levels"][skill][0]]
+            if self.state(name) == "IN_PROGRESS":
+                started.append((order, entry + (f" [needs {', '.join(short)}]" if short else "")))
+            elif not short and not before[name]:
+                ready.append((order, entry))
+            elif not before[name] and max(gaps) <= BOOST and all("boost is permitted" in text for text in short):
+                boost.append((order, f"{entry} [{', '.join(short)}]"))
+            elif len(short) + len(before[name]) <= 2:
+                near.append((order, f"{name} [needs {', '.join(short + before[name])}]"))
+
+        def lines(found: list[tuple[Any, str]], most: int) -> str:
+            shown = [text for _, text in sorted(found)[:most]]
+            return "\n- ".join(["", *shown]) + (f"\n- and {len(found) - most} more" if len(found) > most else "") if found else " none"
+
         return "\n".join((
-            "Started, not finished: " + ("; ".join(started) or "none"),
-            "Can start and finish now: " + ("; ".join(ready[:30]) or "none"),
-            "Near, one or two things are missing: " + ("; ".join(near[:20]) or "none"),
+            "Started, not finished:" + lines(started, 10),
+            "Can start and finish now, the ones that open the most other quests first:" + lines(ready, 20),
+            f"Can finish now with a small temporary boost (at most {BOOST} levels):" + lines(boost, 8),
+            "Near, one or two things are missing:" + lines(near, 12),
         ))

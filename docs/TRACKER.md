@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M3, text answers. Small parts of M1 and M2 are open
-- **State:** second real run of `/ask`: 12 s mean, first word after 7 s. Quest answers are good. Remaining errors (issue 13) are corrected and wait for the third run
-- **Next step:** owner merges `facts`, updates the container, and uses `/ask` for real quests for some days. Collect wrong answers. Then the model test with 40 questions, many of them about quests. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
+- **State:** the owner uses `/ask` with his own account. Follow-up questions and quest lists work. Errors in the item lists (issue 14) are corrected and wait for the next test
+- **Next step:** owner merges `quest-items`, updates the container, and uses `/ask` for real quests for some days. Collect wrong answers. Then the model test with 40 questions, many of them about quests. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -144,6 +144,7 @@ States: open, fixed, watching.
 | 11 | `/ask` gives wrong advice although the lookups were good: Piety for a ranged setup, no antifire for Vorkath, Corporeal Beast for a beginner, recommended levels of the wiki told as the levels of the player, requirements of a finished quest | `assistant-check` | 1 | The results did not have the facts (prayers, effects, potions, difficulty), so the model used its memory. And the word check said 11 of 12, thus it was too weak | | Code gives these facts now. The prompt separates "the player has" from "the wiki recommends". The check also has patterns for mistakes | watching |
 | 12 | `assistant-check` stops with `no such table: spelling` directly after an update | Search file | 1 | Our error. The new program read the search file of the old version. The wiki program needs about a minute to make it again. `/ask` had the same problem | | `Box.fresh()` compares the format. `/ask` says "try again soon", the check waits. Test: `test_an_old_search_file_gives_a_clear_message` | fixed |
 | 13 | `/ask` says that the player has 84 Magic and finished A Kingdom Divided. Both are wrong, the wiki page only asks for them. Also: fire cape for a ranged setup, a Twisted bow as advice for a beginner, items of a quest not divided into "has" and "missing" | `assistant-check` and a real question of the owner | 1 | The small model mixes what a page needs with what the player has | | `marks.py` writes the difference into the wiki text. The gear list says USE. Money methods with a weapon that the player does not have are removed. `quest_check` always gives two item lists | watching |
+| 14 | Item lists of quests: "8 oak planks" counted as owned with only one plank, a pickaxe counted as an axe, a title line shown as an item, the Seal of Passage in no list. Grim Tales shown as not possible although a boost is permitted. "Experienced" explained as experience points | Real questions of the owner | 1 | The code compared names only, without amounts. The LLM can leave out one item of a long list | | Amounts, groups and alternatives are in the search file (format 5). The code compares the answer with the list and adds forgotten items. `next_quests` gives reasons: what a quest opens, length, quest points | watching |
 
 ## Session notes
 
@@ -204,6 +205,7 @@ States: open, fixed, watching.
 | 2027-01-01 | Search with one random typing error in the name | Fights: 117 of 121. Items and other pages: 292 of 300 | |
 | 2027-01-01 | `/ask`, first run with Gemma on the server, 12 questions | Mean 17.3 s, slowest 48.0 s. 11 of 12 passed the word check, but 4 answers had errors when read | 15 s |
 | 2027-01-01 | `/ask`, second run with Gemma on the server, 17 questions | Mean 12.0 s, first word after 6.8 s, slowest 19.3 s. 16 of 17 passed the word check. Read: about 5 answers with a wrong detail | 15 s |
+| 2027-01-01 | `/ask` with the real account of the owner, 3 quest questions | 14, 15 and 18 s | 15 s |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |

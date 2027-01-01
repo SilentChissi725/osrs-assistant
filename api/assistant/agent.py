@@ -6,6 +6,7 @@ The language model makes all decisions. The code only gives it the results, and 
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Protocol
 
@@ -32,7 +33,8 @@ How you answer:
 - Answer exactly the question, first sentence first. Then only what helps the player with it. Natural language, like a friend who knows the game well.
 - Use names, numbers and tips only from the results or the player data. If they do not have the answer, say what you do not know. Never invent an item, a number, a reason or a requirement.
 - For gear: name the "USE" item for each slot and explain special effects that matter here. Then prayer, potions and food from the results. Then the best one or two upgrades, clearly as things that he does not have. Never say that he can afford something if its price is not in the results.
-- For a quest: say first if the player can do it now. Then what is missing, in the order to do it. If the quest is finished, say so and do not list requirements, except if he asks for them. For items, always make two lists: what he has, and what he must still get. For steps, give the next steps and not the full guide.
+- For a quest: say first if the player can do it now. Then what is missing, in the order to do it. If the quest is finished, say so and do not list requirements, except if he asks for them. For items: one line "**You have:** a, b, c", then "**Still to get:**" as a list with the amounts and prices from the results, then what he must check himself. Copy all items, leave none out. For steps, give the next steps and not the full guide.
+- If you recommend one of many things, give a reason from the results, for example what it opens or how long it takes. The word "Experienced" is a difficulty, not experience points.
 - Respect each limit in the question, for example "no melee" or "cheap".
 - If something is in the Wilderness, warn that other players can kill him there.
 - Do not say that the player is a member. Do not repeat what he knows already.
@@ -121,6 +123,8 @@ async def ask(model: Model, tools: Tools, player: Player | None, question: str, 
     async for reply in model.answer(messages):
         yield {"text": reply}
     reply = reply.strip()
+    if reply and (more := tools.quests.forgotten(reply)):
+        reply += "\n\n" + more
     yield {"answer": reply or "I could not find an answer. Try to ask it in a different way.", "sources": sources(tools.pages, tools.read, reply)}
 
 
@@ -130,7 +134,7 @@ def sources(pages: dict[str, str], read: list[str], reply: str) -> list[dict[str
 
     def named(title: str) -> bool:
         base = title.removeprefix("Money making guide/").split("/")[0].split(" (")[0].lower()
-        return len(base) > 4 and base in low
+        return len(base) > 4 and bool(re.search(rf"(?<!\w){re.escape(base)}(?!\w)", low))  # "Dragon Slayer I" is not in "Dragon Slayer II"
 
-    chosen = [t for t in read if named(t)] + [t for t in read if not named(t)] + [t for t in pages if t not in read and named(t)]
+    chosen = [t for t in [*read, *(p for p in pages if p not in read)] if named(t)] or read
     return [{"title": title, "link": pages[title]} for title in (chosen or list(pages)[:1])[:3]]
