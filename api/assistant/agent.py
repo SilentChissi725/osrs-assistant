@@ -23,70 +23,77 @@ How you work:
 - Look facts up before you answer. Your own memory of OSRS is often old or wrong. The wiki results and the player data are correct.
 - The advice must fit this player: levels, items, money, quests and account type.
 
+Two kinds of facts. Never mix them:
+- What the player HAS: the lines "Player", "Levels" and "Money", and the results about his gear, items, quests and kills.
+- What something NEEDS or what others recommend: the wiki pages. A level on a wiki page is never the level of the player.
+
 How you answer:
-- First the answer, then the reason. Natural language, like a friend who knows the game well. No long introduction.
-- Use names and numbers only from the results or the player data. If they do not have the answer, say what you do not know. Never invent an item, a number or a requirement.
-- For gear: name the item for each slot that the player HAS, then the best one or two upgrades. Do not tell the player to use an item that he does not have as if he had it.
+- Answer exactly the question, first sentence first. Then only what helps the player with it. Natural language, like a friend who knows the game well.
+- Use names, numbers and tips only from the results or the player data. If they do not have the answer, say what you do not know. Never invent an item, a number, a reason or a requirement.
+- For gear: name the item for each slot that the player HAS and explain special effects that matter here. Then prayer, potions and food from the results. Then the best one or two upgrades, clearly as things that he does not have.
+- For a quest: say first if the player can do it now. Then what is missing, in the order to do it. If the quest is finished, say so and do not list requirements. For steps, give the next steps and not the full guide.
 - Respect each limit in the question, for example "no melee" or "cheap".
-- Short: at most 1500 characters. Lists only if they help. You can use **bold** for names. No tables, no headings, no links.
+- If something is in the Wilderness, warn that other players can kill him there.
+- Do not say that the player is a member. Do not repeat what he knows already.
+- Short: 2 to 5 sentences for a simple question, at most 1200 characters for a setup or a plan. You can use **bold** for names. No tables, no headings, no links.
 - Answer in the language of the player."""
 
 PLAN = """Do not answer yet. First write a plan as JSON:
-{"meaning": "<what the player wants, with the correct names of the game>", "lookups": [{"tool": "<name>", ...}]}
+{"meaning": "<short: what the player wants, with the correct names of the game>", "lookups": [{"tool": "<name>", ...}]}
 
 Lookups that you can use:
 """ + GUIDE + """
 
-Use 1 to 4 lookups. Do them together if you know already what you need. If the message needs no facts, for example a greeting, use an empty list."""
+Use 1 to 4 lookups. Do them together if you know already what you need. If the message continues the conversation, use the conversation to understand it. If the message needs no facts, for example a greeting, use an empty list."""
 
 MORE = """
 
-Look at the results. Is something important missing to give this player a good answer? Then plan more lookups as JSON, not the same ones again. If you have enough, give an empty list."""
+Look at the results. Is something important missing to give this player a good answer? Then give more lookups as JSON, not the same ones again: {"lookups": [...]}. If you have enough, give an empty list."""
 
 ANSWER = "\n\nNow write the answer for the player. Use the results and the player data. Do not talk about lookups, results or JSON."
 
-FORM = {
-    "type": "object",
-    "properties": {
-        "meaning": {"type": "string", "maxLength": 300},
-        "lookups": {"type": "array", "maxItems": LOOKUPS, "items": {"anyOf": FORMS}},
-    },
-    "required": ["meaning", "lookups"],
-    "additionalProperties": False,
-}
+_LOOKUPS = {"type": "array", "maxItems": LOOKUPS, "items": {"anyOf": FORMS}}
+FORM = {"type": "object", "properties": {"meaning": {"type": "string", "maxLength": 200}, "lookups": _LOOKUPS}, "required": ["meaning", "lookups"], "additionalProperties": False}
+# Only the lookups: the model is faster if it does not explain the question again.
+MORE_FORM = {"type": "object", "properties": {"lookups": _LOOKUPS}, "required": ["lookups"], "additionalProperties": False}
 
 
 class Model(Protocol):
     async def plan(self, messages: list[dict[str, str]], form: dict[str, Any]) -> str: ...
-    async def answer(self, messages: list[dict[str, str]]) -> str: ...
+    def answer(self, messages: list[dict[str, str]]) -> AsyncIterator[str]: ...
 
 
 def _calls(text: str) -> tuple[str, list[dict[str, Any]]]:
     """The model server forces the form. But if the text was cut, use nothing of it."""
     try:
         plan = json.loads(text)
-        return str(plan["meaning"]), [c for c in plan["lookups"] if isinstance(c, dict) and "tool" in c][:LOOKUPS]
-    except (ValueError, KeyError, TypeError):
+        return str(plan.get("meaning", "")), [c for c in plan["lookups"] if isinstance(c, dict) and "tool" in c][:LOOKUPS]
+    except (ValueError, KeyError, TypeError, AttributeError):
         return "", []
 
 
-async def ask(model: Model, tools: Tools, player: Player | None, question: str, history: list[tuple[str, str]]) -> AsyncIterator[dict[str, Any]]:
-    """Gives steps while it works ({"step": text}), and at the end {"answer": text, "sources": [...]}."""
+async def ask(model: Model, tools: Tools, player: Player | None, question: str, history: list[tuple[str, str]],
+              pages: list[str] | None = None) -> AsyncIterator[dict[str, Any]]:
+    """Gives steps while it works ({"step": text}), then the growing text ({"text": ...}), and at the end {"answer": text, "sources": [...]}.
+
+    `pages`: wiki pages that it read earlier in this conversation. "What is the next step?" needs the same page again.
+    """
     card = player.card() if player else "Player data: no account is linked. Give general advice, and say that /register makes it personal."
     today = datetime.now(timezone.utc).strftime("%d %B %Y")
     messages = [{"role": "system", "content": SYSTEM}]
     for before, reply in history:
         messages += [{"role": "user", "content": before}, {"role": "assistant", "content": reply}]
-    ask_text = f"{card}\nToday: {today}\n\nMessage of the player:\n{question}\n\n"
+    before = f"Wiki pages from earlier in this conversation: {', '.join(pages)}\n" if pages else ""
+    ask_text = f"{card}\nToday: {today}\n{before}\nMessage of the player:\n{question}\n\n"
     messages.append({"role": "user", "content": ask_text + PLAN})
     done: set[str] = set()
     size = min(12_000, sum(len(a) + len(b) for a, b in history))
     for number in range(ROUNDS):
-        text = await model.plan(messages, FORM)
+        text = await model.plan(messages, FORM if number == 0 else MORE_FORM)
         meaning, calls = _calls(text)
-        yield {"plan": meaning, "lookups": calls}
+        yield {"plan": meaning or "-", "lookups": calls}
         fresh = [call for call in calls if json.dumps(call, sort_keys=True).lower() not in done]
-        messages.append({"role": "assistant", "content": text if meaning else '{"meaning": "", "lookups": []}'})
+        messages.append({"role": "assistant", "content": text if calls or meaning else '{"lookups": []}'})
         if not fresh or size >= MAX_RESULTS:
             messages.append({"role": "user", "content": ANSWER.strip()})
             break
@@ -108,12 +115,20 @@ async def ask(model: Model, tools: Tools, player: Player | None, question: str, 
         if last:
             break
     yield {"step": "Writing the answer"}
-    reply = (await model.answer(messages)).strip()
-    # Pages whose name is in the answer or in the plan are the real sources. The others were only in the search.
-    yield {"answer": reply or "I could not find an answer. Try to ask it in a different way.", "sources": sources(tools.pages, reply)}
+    reply = ""
+    async for reply in model.answer(messages):
+        yield {"text": reply}
+    reply = reply.strip()
+    yield {"answer": reply or "I could not find an answer. Try to ask it in a different way.", "sources": sources(tools.pages, tools.read, reply)}
 
 
-def sources(pages: dict[str, str], reply: str) -> list[dict[str, str]]:
+def sources(pages: dict[str, str], read: list[str], reply: str) -> list[dict[str, str]]:
+    """The pages that the model opened, and pages from a search if the answer names them. A search also finds pages that do not fit."""
     low = reply.lower()
-    ranked = sorted(pages, key=lambda title: -(title.split("/")[0].split(" (")[0].lower() in low))
-    return [{"title": title, "link": pages[title]} for title in ranked[:3]]
+
+    def named(title: str) -> bool:
+        base = title.removeprefix("Money making guide/").split("/")[0].split(" (")[0].lower()
+        return len(base) > 4 and base in low
+
+    chosen = [t for t in read if named(t)] + [t for t in read if not named(t)] + [t for t in pages if t not in read and named(t)]
+    return [{"title": title, "link": pages[title]} for title in (chosen or list(pages)[:1])[:3]]

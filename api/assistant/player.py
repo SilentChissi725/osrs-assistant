@@ -23,6 +23,14 @@ STYLES = {
     "ranged": (("arange",), "rstr", 1.6),
     "magic": (("amagic",), "mdmg", 5.0),
 }
+# Prayer level, Defence level, name, and what it needs. The best one first.
+PRAYERS = {
+    "melee": ((70, 70, "Piety", "the quest King's Ransom"), (60, 65, "Chivalry", "the quest King's Ransom"), (34, 1, "Ultimate Strength and Incredible Reflexes", "")),
+    "ranged": ((74, 70, "Rigour", "a scroll from the Chambers of Xeric"), (62, 1, "Deadeye", "a scroll from the Royal Titans"), (44, 1, "Eagle Eye", "")),
+    "magic": ((77, 70, "Augury", "a scroll from the Chambers of Xeric"), (63, 1, "Mystic Vigour", "a scroll from the Royal Titans"), (45, 1, "Mystic Might", "")),
+}
+SUPPLIES = re.compile(r"(?i)^(?:prayer pot|super restore|sanfew|saradomin brew|stamina|super combat|super att|super str|super def|ranging pot|magic pot|bastion|battlemage|divine "
+                      r"|anti|extended|superantipoison|guthix rest|blighted|shark|manta|anglerfish|dark crab|cooked karambwan|monkfish|sea turtle|tuna potato|lobster|swordfish|pineapple pizza|cooked)")
 SLOTS = ("head", "cape", "neck", "ammo", "weapon", "2h", "shield", "body", "legs", "hands", "feet", "ring")
 
 
@@ -37,6 +45,13 @@ def amount(value: float) -> str:
         if value >= size:
             return f"{value / size:.1f}{sign}"
     return str(int(value))
+
+
+def fits_style(name: str, effect: str, style: str) -> bool:
+    """A sentence about ranged does not help a melee setup."""
+    low = effect.lower()
+    named = {s for s in STYLES if s in low or (s == "ranged" and "bolt" in name.lower())}
+    return not named or style in named
 
 
 class Player:
@@ -138,15 +153,38 @@ class Player:
             if low:
                 facts.append(f"CANNOT WEAR YET: needs {', '.join(low)}")
                 value -= 1000
-            if hit <= 0 and power <= 0 and numbers["prayer"] <= 0:
+            if power <= 0 and (hit < 0 or (hit == 0 and numbers["prayer"] <= 0)):
                 value -= 500  # It only gives defence, or belongs to a different style. Only if there is nothing else.
-                facts.insert(0, "only defence")
+                facts.insert(0, f"no {style} bonus")
+            if numbers.get("effect") and fits_style(name, numbers["effect"], style):
+                facts.append("EFFECT: " + numbers["effect"])
+                value += 30  # The player must see it, also if a different item has better numbers.
             slots.setdefault(numbers["slot"], []).append((value, f"{name} ({', '.join(facts)})"))
         for slot, found in slots.items():
             useful = [entry for entry in found if entry[0] > -400 or "CANNOT WEAR" in entry[1]]
             slots[slot] = useful or sorted(found, reverse=True)[:1]
         lines = [f"{slot}: " + "; ".join(text for _, text in sorted(slots[slot], reverse=True)[:each]) for slot in SLOTS if slot in slots]
-        return f"Best {style} gear that the player has, by numbers. Special effects are not in the numbers:\n" + "\n".join(lines) if lines else f"The player has no {style} gear, or the bank is not known."
+        if not lines:
+            return f"The player has no {style} gear, or the bank is not known."
+        return "\n".join([f"Best {style} gear that the player HAS, for each slot. He has nothing better:", *lines, self.prayer(style), self.supplies()])
+
+    def prayer(self, style: str) -> str:
+        levels = self.levels()
+        can = [(name, needs) for prayer, defence, name, needs in PRAYERS[style] if levels.get("Prayer", 1) >= prayer and levels.get("Defence", 1) >= defence]
+        texts = []
+        for name, needs in can:
+            if "King's Ransom" in needs:
+                state = next((q.get("state") for q in (self.data.get("quests") or {}).get("entries") or [] if q.get("name") == "King's Ransom"), None)
+                if state == "NOT_STARTED":
+                    continue
+            texts.append(name + (f" (only if the player has it from {needs})" if needs else ""))
+            if not needs:
+                break
+        return f"Prayers for {style}, best first: {'; '.join(texts) or 'none at this level'}. Prayers for other styles do nothing for {style}."
+
+    def supplies(self) -> str:
+        found = sorted(((i["quantity"], name) for name, i in self.items().items() if SUPPLIES.match(name) and "dragon shield" not in name.lower()), reverse=True)
+        return "Potions and food that the player has: " + ("; ".join(f"{name} x{count}" for count, name in found[:25]) or "none found")
 
     def progress(self, about: str, words: str, title: Callable[[str], str | None] = lambda name: None) -> str:
         data = self.data

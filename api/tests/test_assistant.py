@@ -12,7 +12,8 @@ from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from assistant.agent import ask
-from assistant.check import PLAYER
+from assistant.bosses import difficulty
+from assistant import check
 from assistant.model import LlamaServer, ModelProblem
 from assistant.player import Player
 from assistant.prices import Prices
@@ -22,6 +23,9 @@ from search.index import build
 from search.query import Box
 
 NOW = 1_798_700_000
+PLAYER = {**check.PLAYER, "quests": {"finished": 2, "total": 4, "questPoints": 150, "entries": [
+    {"name": "Dragon Slayer II", "state": "FINISHED"}, {"name": "The Grand Tree", "state": "FINISHED"}, {"name": "Monkey Madness I", "state": "NOT_STARTED"},
+    {"name": "Monkey Madness II", "state": "NOT_STARTED"}, {"name": "King's Ransom", "state": "NOT_STARTED"}, {"name": "Recipe for Disaster - Evil Dave", "state": "IN_PROGRESS"}]}}
 SAMPLE = json.loads((Path(__file__).parents[2] / "tests/samples/account-example.json").read_text("utf-8"))
 
 
@@ -36,7 +40,28 @@ PAGES = {
     "Twisted bow": gear("2h", "The '''twisted bow''' requires 90 [[Ranged]] to wield.", arange=70, rstr=20),
     "Bandos chestplate": gear("body", "The '''Bandos chestplate''' requires 65 [[Defence]].", str=4, dstab=98, prayer=1),
     "Black d'hide body": gear("body", "The '''body''' requires 70 [[Ranged]] and 40 [[Defence]].", arange=30),
-    "Monkey Madness II": "'''Monkey Madness II''' is a quest.",
+    "Monkey Madness II": """{{Infobox Quest|name = Monkey Madness II}}
+{{Quest details
+|start = Talk to [[King Narnode Shareen]].
+|difficulty = Grandmaster|length = Very Long
+|requirements = * Completion of the following quests:
+** [[Monkey Madness I]]
+*** [[The Grand Tree]]
+** [[Recipe for Disaster/Freeing Evil Dave|Recipe for Disaster]] (Freeing [[Evil Dave]])
+*{{SCP|Slayer|69|link=yes}} {{Boostable|no}} {{Questreqstart|yes}}
+*{{SCP|Crafting|70|link=yes}} {{Boostable|yes}}
+*{{SCP|Agility|15}} (47 is recommended)
+*{{SCP|Magic|99}} or a [[light source]]
+*100 [[Kudos]]
+|items = *A [[pickaxe]] (any)
+*[[Lemon]]
+|kills = *[[Kruk]] (level 207)
+}}""",
+    "Monkey Madness II/Quick guide": "{{Infobox Quest|name = x}}\n==Walkthrough==\nTalk to Narnode, then to [[Garkor]].",
+    "Monkey Madness I": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Master|length = Long|requirements = * Completion of [[The Grand Tree]]}}",
+    "The Grand Tree": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Experienced|length = Long}}",
+    "Recipe for Disaster/Freeing Evil Dave": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Special|length = Short|requirements = {{SCP|Cooking|25}}}}",
+    "Salve amulet(ei)": gear("neck", "The '''Salve amulet(ei)''' gives a 20% increase in accuracy and damage against [[undead]] monsters.<ref>10% x</ref>", prayer=3),
     "Money making guide/Killing Vorkath": """{{Mmgtable
 |Activity = Killing [[Vorkath]]
 |Skill = * {{SCP|Ranged|80+}}, {{SCP|Defence|80}} recommended
@@ -78,7 +103,8 @@ class Script:
 
     async def answer(self, messages):
         self.last = [dict(m) for m in messages]
-        return self.reply
+        yield self.reply[:3]
+        yield self.reply
 
 
 async def no_kills() -> str:
@@ -111,6 +137,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Ranged 85", first)
         self.assertIn("ruby bolts", results)
         self.assertIn("weapon: Dragon crossbow (ranged +94)", results)
+        self.assertIn({"text": "Use"}, events)
         roles = [m["role"] for m in model.last]
         self.assertEqual(roles, ["system"] + ["user", "assistant"] * (len(roles) // 2 - 1) + ["user"])
 
@@ -148,9 +175,40 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         gear = await run({"tool": "my_gear", "style": "ranged"})
         self.assertIn("body: Black d'hide body (ranged +30)", gear)
         self.assertNotIn("Bandos chestplate (only", gear)
+        self.assertIn("EFFECT: The Salve amulet(ei) gives a 20% increase in accuracy and damage against undead monsters.", gear)
+        self.assertRegex(gear, r"Prayers for ranged, best first: Deadeye \(only .*; Eagle Eye\. ")
+        self.assertIn("Extended super antifire(4) x12", gear)
+        self.assertNotIn("Piety", self.player.prayer("melee"))  # King's Ransom is not finished
         self.assertEqual(await run({"tool": "my_progress", "about": "quests", "words": "monkey madness 2"}), "Monkey Madness II: not started")
         low = Player("Low", {**PLAYER, "skills": {"Ranged": {"level": 50}}}, NOW, lambda: NOW)
         self.assertIn("CANNOT WEAR YET: needs 64 Ranged", low.gear("ranged", self.tools.search.gear))
+
+    async def test_a_quest_compared_with_the_player(self):
+        text = await self.tools.run({"tool": "quest_check", "quest": "monkey madness 2"})
+        self.assertIn("too LOW: 69 Slayer (player has 62).", text)
+        self.assertIn("high enough: 70 Crafting, 15 Agility.", text)
+        self.assertIn("NOT finished, in this order: Monkey Madness I; Recipe for Disaster - Evil Dave.", text)
+        self.assertIn("not checked: 99 Magic or a light source; 100 Kudos.", text)
+        self.assertIn("player has (by name): A pickaxe (any)\n", text)
+        self.assertIn("NOT found in the bank or inventory: Lemon", text)
+        self.assertIn("can NOT finish", text)
+        self.assertEqual(self.tools.read, ["Monkey Madness II"])
+        self.assertIn("State for this player: finished", await self.tools.run({"tool": "quest_check", "quest": "The Grand Tree"}))
+        self.assertIn("no quest", await self.tools.run({"tool": "quest_check", "quest": "the grumblor war"}))
+        ready = await self.tools.run({"tool": "next_quests"})
+        self.assertIn("not finished: Recipe for Disaster - Evil Dave", ready)
+        self.assertIn("finish now: Monkey Madness I (Master, long)", ready)
+        nobody = Tools(self.box.fresh(), None, Prices(self.folder), no_kills)
+        self.assertIn("Levels: 69 Slayer", await nobody.run({"tool": "quest_check", "quest": "Monkey Madness II"}))
+
+    async def test_a_beginner_gets_no_group_bosses(self):
+        self.tools.prices._load = lambda: True
+        self.tools.prices.items = {"dragon bones": (1, "Dragon bones", None), "prayer potion(4)": (2, "Prayer potion(4)", None)}
+        self.tools.prices.rows = {1: (2600, 2500), 2: (1, 1)}
+        self.assertIn("No method", await self.tools.run({"tool": "money_makers", "kind": "combat for beginners"}))
+        self.assertIn("for players with boss experience", await self.tools.run({"tool": "money_makers", "kind": "combat"}))
+        self.assertEqual(difficulty("Money making guide/Killing the Corporeal Beast", "Combat/High"), "very difficult alone")
+        self.assertEqual(difficulty("Money making guide/Barrows", "Combat/High"), "good for a beginner")
 
     async def test_the_effect_of_the_account_type_is_clear(self):
         card = Player("Ex", SAMPLE, NOW - 7200, lambda: NOW).card()
@@ -188,7 +246,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.tools.prices._load = lambda: True
         text = await self.tools.run({"tool": "money_makers", "kind": "any"})
         # 20 kills: 40 bones for 2,450 after tax, 20,000 coins, minus 10 potions for 10,000.
-        self.assertIn("Killing Vorkath [Combat/High, effort High]: about 18.0k for one hour (supplies cost 100.0k; recommended: 80 Defence)", text)
+        self.assertIn("Killing Vorkath [Combat/High, effort High]: about 18.0k for one hour (for players with boss experience; supplies cost 100.0k; recommended: 80 Defence)", text)
         self.assertNotIn("wolves", text)  # 95 Slayer
         self.assertNotIn("apes", text)  # the quest is not finished
         self.assertNotIn("Burying", text)  # costs more than it gives
@@ -211,7 +269,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
                 return [json.loads(line) for line in (await answer.text()).splitlines()]
 
             lines = await send("best setup for vorkath")
-            self.assertEqual([next(iter(line)) for line in lines], ["step", "step", "answer"])
+            self.assertEqual([next(iter(line)) for line in lines], ["step", "step", "text", "answer"])
             await send("and what about the cheap version?")
             self.assertEqual(model.last[1]["content"], "best setup for vorkath")
             self.assertEqual(model.last[2]["content"], model.reply)
@@ -220,16 +278,55 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
             await client.post("/forget", json={"discord": "1"})
             await send("new")
             self.assertNotIn("best setup for vorkath", json.dumps(model.last))
-            clock[0] += 16 * 60
+            clock[0] += 29 * 60
+            await send("still there")
+            self.assertIn('"new"', json.dumps(model.last))
+            clock[0] += 31 * 60
             await send("later")
             self.assertEqual(len(model.last), 4)  # system, question, plan, answer now: no old conversation
-            self.assertEqual(list(assistant.memory), ["1"])
 
             async def broken(messages, form):
                 raise ModelProblem("The language model does not answer.")
             model.plan = broken
             self.assertEqual((await send("x"))[-1], {"error": "The language model does not answer."})
             self.assertFalse(assistant.turn.locked())
+
+    async def test_the_conversation_stays_while_the_player_is_in_the_voice_channel(self):
+        accounts = type("Fake", (), {"player": lambda _, d: self._player(d), "kills": lambda _, d: no_kills()})()
+        clock = [NOW]
+        model = Script()
+        model.plans = [[{"tool": "read_page", "page": "Monkey Madness II/Quick guide", "about": "start"}], []]
+        assistant = Assistant(model, self.box, Prices(self.folder), accounts, lambda: clock[0])
+
+        async def say(question, since=None):
+            async for _ in assistant.answer("1", question, since):
+                pass
+            return json.dumps(model.last)
+
+        await say("how do i start mm2", NOW - 60)
+        clock[0] += 2 * 3600
+        last = await say("and then?", NOW - 60)  # the same visit
+        self.assertIn("how do i start mm2", last)
+        self.assertIn("earlier in this conversation: Monkey Madness II/Quick guide", last)
+        clock[0] += 2 * 3600
+        self.assertNotIn("and then?", await say("hello", clock[0] - 60))  # he left and came again
+        for n in range(12):
+            await say(f"{n} " + "x" * 900)
+        talk = assistant.talk("1")
+        self.assertLessEqual(len(talk.turns), 6)
+        self.assertLessEqual(sum(len(a) + len(b) for a, b in talk.turns), 8000)
+        clock[0] += 7 * 3600
+        assistant.talk("2")
+        self.assertEqual(assistant.memory, {})
+
+    async def test_an_old_search_file_gives_a_clear_message(self):
+        with sqlite3.connect(self.folder / "search.db") as db:
+            db.execute("UPDATE facts SET value = '1' WHERE name = 'format'")
+        db.close()
+        assistant = Assistant(Script(), Box(self.folder / "search.db"), Prices(self.folder), type("Fake", (), {"player": lambda _, d: self._player(d)})())
+        with self.assertRaisesRegex(ModelProblem, "about a minute"):
+            async for _ in assistant.answer("1", "hi"):
+                pass
 
     async def _player(self, discord):
         return self.player if discord == "1" else None
@@ -239,18 +336,21 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
 
         async def chat(request):
             bodies.append(await request.json())
-            return web.json_response({"choices": [{"message": {"content": "<think>x</think>Hello<end_of_turn>"}}]}, status=state["code"])
+            if state["code"] != 200:
+                return web.json_response({"error": "x"}, status=state["code"])
+            parts = [{"choices": [{"delta": {"content": t}}]} for t in ("<think>x</thi", "nk>Hel", "lo – ü", "<end_of_turn>")]
+            return web.Response(text="".join(f"data: {json.dumps(p)}\n\n" for p in [*parts, {"choices": []}]) + "data: [DONE]\n\n", content_type="text/event-stream")
 
         server = web.Application()
         server.add_routes([web.post("/v1/chat/completions", chat)])
         async with TestServer(server) as running:
             model = LlamaServer(str(running.make_url("")))
-            self.assertEqual(await model.answer([]), "Hello")
-            await model.plan([], {"type": "object"})
+            self.assertEqual([t async for t in model.answer([])][1:], ["Hel", "Hello – ü", "Hello – ü"])
+            self.assertTrue((await model.plan([], {"type": "object"})).endswith("Hello – ü<end_of_turn>"))
             self.assertEqual(bodies[1]["response_format"]["json_schema"]["schema"], {"type": "object"})
             for code, text in ((503, "still starting"), (400, "shorter")):
                 state["code"] = code
                 with self.assertRaisesRegex(ModelProblem, text):
-                    await model.answer([])
+                    await model.plan([], {})
         with self.assertRaisesRegex(ModelProblem, "does not answer"):
-            await model.answer([])
+            await model.plan([], {})
