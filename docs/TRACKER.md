@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M3, text answers. Small parts of M1 and M2 are open
-- **State:** the owner uses `/ask` with his own account. Quest lists work. Item names of free-to-play worlds (issue 15) are corrected, and `/ask` can follow a quest step by step. Both wait for the next test
-- **Next step:** owner merges `quest-steps`, updates the container, and does one real quest with `/ask`. Collect wrong answers. Then the model test with 40 questions, many of them about quests. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
+- **State:** the item lists are correct for the real account. Following a quest had errors (issue 17). Now the code keeps the place in the quest. Waits for the next test
+- **Next step:** owner merges `follow-quest`, updates the container, and continues Garden of Tranquillity with `/ask`. Collect wrong answers. Then the model test with 40 questions, many of them about quests. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -147,6 +147,7 @@ States: open, fixed, watching.
 | 14 | Item lists of quests: "8 oak planks" counted as owned with only one plank, a pickaxe counted as an axe, a title line shown as an item, the Seal of Passage in no list. Grim Tales shown as not possible although a boost is permitted. "Experienced" explained as experience points | Real questions of the owner | 1 | The code compared names only, without amounts. The LLM can leave out one item of a long list | | Amounts, groups and alternatives are in the search file (format 5). The code compares the answer with the list and adds forgotten items. `next_quests` gives reasons: what a quest opens, length, quest points | watching |
 | 15 | `/ask` says that the player has no rake, secateurs or watering can, although they are in his bank | Real question of the owner, then a read-only look at the stored data | 1 | Our error. On a free-to-play world the game writes "Rake (Members)". The exact comparison of issue 14 did not know this. The sample data comes from a members world | | `Player.items()` removes the ending, thus it is correct for all lookups. Test: `test_items_from_a_free_to_play_world`. The check player has such names too | watching |
 | 16 | "Whats the next step" gives a summary of the full quest, and says that the player has all items | Real question of the owner | 1 | The model read the full guide and had no place to start. The plugin does not say how far a quest is | | `quest_steps` finds the place from the words of the player and gives the next steps. If the place is not known, the bot asks | watching |
+| 17 | "Ive done the quiz" gives the quiz again. The numbers of our steps look like talk options. "How do i start it" repeats the item list | Real quest of the owner | 1 | The wiki text lost which lines are below a step, so 7 quiz answers became 7 steps. And the model had to remember the place alone | | Lines below a step stay below it (search file format 6). The code keeps the steps that the player got, for 3 days, and selects the next ones. No step numbers. Test: all quests with a quick guide from start to end, each step one time | watching |
 
 ## Session notes
 

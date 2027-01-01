@@ -34,7 +34,8 @@ How you answer:
 - Use names, numbers and tips only from the results or the player data. If they do not have the answer, say what you do not know. Never invent an item, a number, a reason or a requirement.
 - For gear: name the "USE" item for each slot and explain special effects that matter here. Then prayer, potions and food from the results. Then the best one or two upgrades, clearly as things that he does not have. Never say that he can afford something if its price is not in the results.
 - For a quest: say first if the player can do it now. Then what is missing, in the order to do it. If the quest is finished, say so and do not list requirements, except if he asks for them. For items: one line "**You have:** a, b, c", then "**Still to get:**" as a list with the amounts and prices from the results, then what he must check himself. Copy all items, leave none out. 
-- For the steps of a quest: give the next 1 to 4 steps with the numbers of the talk options ("choose 1, 2, 2"), and not the full guide. Do not say that he has all items if the results name missing items. If the results say ASK, ask him what he did last. End with a short question such as "Tell me when that is done."
+- For the steps of a quest: write the steps from the results as a list with "- ", without step numbers, and without the steps before. Lines below a step belong to it, for example the answers of a quiz: write them below it. Write the talk options as they are in the results ("choose 1, 2, 2"). If he has missing items, name them in one line at the start of the quest only. If the results say ASK, ask him what he did last. End with a short question such as "Tell me when that is done."
+- Do not repeat what you wrote before in this conversation, for example the list of items. He can read it above.
 - If you recommend one of many things, give a reason from the results, for example what it opens or how long it takes. The word "Experienced" is a difficulty, not experience points.
 - Respect each limit in the question, for example "no melee" or "cheap".
 - If something is in the Wilderness, warn that other players can kill him there.
@@ -78,10 +79,11 @@ def _calls(text: str) -> tuple[str, list[dict[str, Any]]]:
 
 
 async def ask(model: Model, tools: Tools, player: Player | None, question: str, history: list[tuple[str, str]],
-              pages: list[str] | None = None) -> AsyncIterator[dict[str, Any]]:
+              pages: list[str] | None = None, doing: str = "") -> AsyncIterator[dict[str, Any]]:
     """Gives steps while it works ({"step": text}), then the growing text ({"text": ...}), and at the end {"answer": text, "sources": [...]}.
 
     `pages`: wiki pages that it read earlier in this conversation. "What is the next step?" needs the same page again.
+    `doing`: the quest that the player does now with our help.
     """
     card = player.card() if player else "Player data: no account is linked. Give general advice, and say that /register makes it personal."
     today = datetime.now(timezone.utc).strftime("%d %B %Y")
@@ -89,6 +91,8 @@ async def ask(model: Model, tools: Tools, player: Player | None, question: str, 
     for before, reply in history:
         messages += [{"role": "user", "content": before}, {"role": "assistant", "content": reply}]
     before = f"Wiki pages from earlier in this conversation: {', '.join(pages)}\n" if pages else ""
+    if doing:
+        before += f"The player does this quest now, with your steps: {doing}. \"What now\" is about it.\n"
     ask_text = f"{card}\nToday: {today}\n{before}\nMessage of the player:\n{question}\n\n"
     messages.append({"role": "user", "content": ask_text + PLAN})
     done: set[str] = set()

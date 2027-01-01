@@ -14,7 +14,7 @@ from .gear import gear
 from .money import method
 from .quests import is_quest, label, quest
 
-FORMAT = 5  # Change this number if the content of search.db changes. Then the next start builds it again.
+FORMAT = 6  # Change this number if the content of search.db changes. Then the next start builds it again.
 MAX_PART = 1600  # characters
 
 TABLES = """

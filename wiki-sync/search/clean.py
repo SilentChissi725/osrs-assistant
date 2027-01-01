@@ -158,7 +158,7 @@ RENDER: dict[str, Callable[[list[str], dict[str, str]], str]] = {
     "efn": lambda p, n: f" (note: {p[0]})" if p and p[0] else "",
     "colour": lambda p, n: p[-1] if p else "", "color": lambda p, n: p[-1] if p else "",
     "wp": _first, "rsl": _first, "mes": lambda p, n: '"' + " ".join(p) + '"',
-    "chat option": lambda p, n: " (chat: " + ", ".join(p) + ")",
+    "chat option": lambda p, n: " (chat: " + " | ".join(p) + ")",
     "recommended equipment": lambda p, n: _equipment(n),
     "infobox monster": lambda p, n: _box(n, MONSTER_FIELD),
     "dropsline": _line("Drop"), "dropslinereward": _line("Reward"), "dropslineskill": _line("Drop"), "dropslineclue": lambda p, n: _line("Drop")(["Clue scroll (" + n.pop("type", "") + ")"], n),
@@ -255,8 +255,13 @@ def plain(code: str, page: Callable[[str], str | None] = lambda _t: None) -> str
     code = html.unescape(code).replace(GAP, "|").replace("\u00a0", " ")
     code = re.sub("[" + TABLE + TABLE_END + "]|\\{\\{|\\}\\}", "", code)
     code = re.sub(r"</?tabber>|^\|-\|", "", code, flags=re.M | re.I)
-    lines = [re.sub(r"[ \t]+", " ", re.sub(r"^\s*[*#:;]+\s*", "- ", line)).strip() for line in code.split("\n")]
-    return "\n".join(line for line in lines if line and line != "-")
+    lines = []
+    for line in code.split("\n"):
+        sign = re.match(r"\s*([*#:;]+)\s*", line)
+        text = re.sub(r"[ \t]+", " ", line[sign.end():] if sign else line).strip()
+        # A line below another line stays below it: the answers of a quiz are one step of a quest.
+        lines.append((("  - " if len(sign.group(1)) > 1 else "- ") + text).rstrip() if sign else text)
+    return "\n".join(line for line in lines if line.strip(" -"))
 
 
 # Sections without use for a question of a player.
