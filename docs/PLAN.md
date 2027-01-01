@@ -360,6 +360,8 @@ Answer rules:
 
 Test Qwen 3.5 9B and Gemma 4 12B with the same 40 questions in M3. Use 15 fact, 13 personal and 12 advice questions. Score: correct facts, correct tool use, use of player data, speed. The owner sees the results before we select one. The model is one setting, thus a change is easy.
 
+`assistant-compare` does this test. The second model starts next to the normal one, because both fit on the graphics card together (14.5 of 16 GB). The answers have the names "Model 1" and "Model 2". We judge them before we open `key.txt`. Two questions use an ironman account, one is in German, and two ask for things that do not exist.
+
 ---
 
 ## 9. Discord functions

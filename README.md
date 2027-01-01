@@ -92,6 +92,14 @@ docker exec OSRS-Assistant assistant-check "best gear for zulrah, cheap"
 
 For each question it shows what the model understood, what it looked up, the answer and the time.
 
+To compare two models with the same 40 questions:
+
+```bash
+docker exec OSRS-Assistant assistant-compare
+```
+
+It takes about 20 minutes, and downloads the second model the first time (about 7 GB). The graphics card needs 16 GB, and the virtual machine must be off. The answers are in `Compare/answers.md` in the appdata folder. `Compare/key.txt` says which model is which.
+
 If one program stops, the container starts that program again. The other program continues.
 
 ## Develop
