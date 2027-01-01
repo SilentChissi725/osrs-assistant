@@ -67,7 +67,8 @@ PAGES = {
 *[[Food]]
 |kills = *[[Kruk]] (level 207)
 }}""",
-    "Monkey Madness II/Quick guide": "{{Infobox Quest|name = x}}\n==Walkthrough==\nTalk to Narnode, then to [[Garkor]].",
+    "Monkey Madness II/Quick guide": "{{Infobox Quest|name = x}}\n==Details==\n* Start at the tree\n==Walkthrough==\n===The tree===\n* Talk to Narnode.\n* Talk to [[Garkor]] with the lemon."
+                                     "\n===The lab===\nItems required: a marigold seed\n* Plant the marigolds.\n* Kill [[Kruk]].\n==Rewards==\n* 4 quest points",
     "Monkey Madness I": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Master|length = Long|requirements = * Completion of [[The Grand Tree]]}}",
     "The Grand Tree": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Experienced|length = Long}}",
     "Recipe for Disaster/Freeing Evil Dave": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Special|length = Short|requirements = {{SCP|Cooking|25}} {{Boostable|yes}}}}",
@@ -233,6 +234,35 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.tools = Tools(self.box.fresh(), self.player, Prices(self.folder), no_kills)
         reply = (await self.ask(Script(check, reply="No, you need 69 Slayer first.")))[-1]["answer"]
         self.assertEqual(reply, "No, you need 69 Slayer first.")
+
+    async def test_the_steps_of_a_quest_from_the_place_of_the_player(self):
+        async def steps(last, state="IN_PROGRESS"):
+            data = {**PLAYER, "quests": {"entries": [{"name": "Monkey Madness II", "state": state}]}}
+            tools = Tools(self.box.fresh(), Player("X", data, NOW - 7200, lambda: NOW), Prices(self.folder), no_kills)
+            return await tools.run({"tool": "quest_steps", "quest": "monkey madness 2", "last": last})
+
+        first = await steps("", "NOT_STARTED")
+        self.assertIn("5 steps. From the start", first)
+        self.assertIn("[The tree]\n1. Talk to Narnode.\n2. Talk to Garkor with the lemon.\n[The lab]", first)
+        self.assertNotIn("Start at the tree", first)
+        self.assertNotIn("quest points", first)
+        self.assertRegex(first, r"does NOT have in his data: 30 Lemons; 500 Sharks.* 2 hours old")
+        unknown = await steps("")
+        self.assertIn("ASK him what he did last", unknown)
+        self.assertIn("The tree; The lab", unknown)
+        self.assertIn("did step 2: Talk to Garkor", await steps("i spoke with garkor and gave him the lemon"))
+        self.assertIn("did step 4: Plant the marigolds", await steps("i planted the marigolds"))
+        self.assertIn("that was the last step", await steps("kruk is dead"))
+        self.assertIn('No step fits "banana"', await steps("banana"))
+
+    async def test_items_from_a_free_to_play_world(self):
+        bank = {"loaded": True, "items": [check.item("Lemon (Members)", 20), check.item("Lemon", 10), check.item("Salve amulet(ei) (Members)"), check.item("Twisted bow (Members)")]}
+        player = Player("F", {**PLAYER, "bank": bank}, NOW, lambda: NOW)
+        self.assertEqual(player.items()["Lemon"]["quantity"], 30)
+        tools = Tools(self.box.fresh(), player, Prices(self.folder), no_kills)
+        text = await tools.run({"tool": "quest_check", "quest": "Monkey Madness II"})
+        self.assertIn("30 Lemons", text.split("still GET")[0])
+        self.assertIn("neck: USE Salve amulet(ei) (", await tools.run({"tool": "my_gear", "style": "ranged"}))
 
     def test_sources_know_whole_names(self):
         pages = {"Dragon Slayer I": "1", "Dragon Slayer II": "2"}
