@@ -317,6 +317,7 @@ The player sees each step in Discord ("Reading: Vorkath/Strategies…"), and the
 | `next_quests` | Quests that the player can do now, the ones that open the most other quests first. Also quests that are possible with a boost of at most 3 levels, and quests that are near |
 | `read_page` | Read one page, or the parts of it that fit |
 | `my_gear` | Best melee, ranged or magic gear that the player has, for each slot, with the numbers and special effects, the correct prayers, potions and food. Marks items that the player cannot wear yet |
+| `upgrades` | Better gear that the player can wear and buy now, the largest gain first. Not weapons, because their speed and effects decide |
 | `my_items` | Number and place of items, in all storage. Knows nicknames |
 | `my_progress` | Quests, diaries, combat achievements, slayer |
 | `my_kills` | Boss kills and raids from the hiscores |
@@ -357,6 +358,8 @@ Answer rules:
 - All lookups are read-only. The assistant gets no Discord settings and cannot open the player database: it asks the account service.
 
 ### Model selection
+
+**Result (2027-01-01): Gemma 4 12B.** 26 of 40 answers were good, against 10 for Qwen 3.5 9B, and it was faster. See `TRACKER.md`.
 
 Test Qwen 3.5 9B and Gemma 4 12B with the same 40 questions in M3. Use 15 fact, 13 personal and 12 advice questions. Score: correct facts, correct tool use, use of player data, speed. The owner sees the results before we select one. The model is one setting, thus a change is easy.
 

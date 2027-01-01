@@ -53,6 +53,7 @@ def _fit(method: dict[str, Any], player: Player) -> tuple[bool, list[str]]:
 def money_makers(methods: list[dict[str, Any]], player: Player | None, prices: Prices, kind: str,
                  stats: Callable[[str], dict[str, Any] | None] = lambda name: None) -> tuple[str, dict[str, str]]:
     found = []
+    groups = False
     items = player.items() if player else {}
     own = {name.lower() for name in items}
     coins = items.get("Coins", {}).get("quantity", 0)
@@ -63,6 +64,9 @@ def money_makers(methods: list[dict[str, Any]], player: Player | None, prices: P
         hard = difficulty(method["title"], method["kind"]) if combat else ""
         if kind == "combat for beginners" and (hard != "good for a beginner" or method["wild"]):
             continue
+        if hard == "very difficult alone":
+            groups = True
+            continue  # The model suggested the Corporeal Beast to a beginner.
         fits, notes = _fit(method, player) if player else (True, [])
         if not fits:
             continue
@@ -99,4 +103,6 @@ def money_makers(methods: list[dict[str, Any]], player: Player | None, prices: P
     if player and player.alone:
         head = "This player cannot sell on the Grand Exchange, so these profits are NOT real for him. They only show which items have a value. See the ironman guide below:"
         lines = lines[:4]
+    if groups:
+        lines.append("Not in this list: fights that are normally done in a group, for example the Corporeal Beast, Nex, General Graardor and raids.")
     return head + "\n" + "\n".join(lines), titles

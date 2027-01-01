@@ -11,10 +11,10 @@ from pathlib import Path
 
 from .clean import _args, sections
 from .gear import gear
-from .money import method
+from .money import _fields, method
 from .quests import is_quest, label, quest
 
-FORMAT = 6  # Change this number if the content of search.db changes. Then the next start builds it again.
+FORMAT = 7  # Change this number if the content of search.db changes. Then the next start builds it again.
 MAX_PART = 1600  # characters
 
 TABLES = """
@@ -76,24 +76,36 @@ def split(text: str) -> list[str]:
     return parts + [now] if now else parts
 
 
-def sources(codes: dict[str, str]) -> dict[str, list[str]]:
-    """Where an item comes from. The wiki shows this on the page of the item, but the code has it only on the other pages."""
+# A line can have a footnote, and the footnote is a template in the line.
+_INSIDE = r"(?:[^{}]|\{\{(?:[^{}]|\{\{[^{}]*\}\})*\}\})*"
+SOURCE_LINE = re.compile(r"\{\{\s*(DropsLine|DropsLineReward|DropsLineClue|DropsLineSkill|StoreLine)\s*\|(" + _INSIDE + r")\}\}", re.I)
+SOURCE_WORDS = {"dropsline": "dropped by", "dropslinereward": "reward from", "dropslineclue": "reward from", "dropslineskill": "gathered or stolen from", "storeline": "sold by"}
+
+
+def sources(codes: dict[str, str], other: dict[str, str] | None = None) -> dict[str, list[str]]:
+    """Where an item comes from. The wiki shows this on the page of the item, but the code has it only on the other pages.
+
+    `other`: different names of a page in small letters. "Sanguinesti staff (uncharged)" is on the page of the staff.
+    """
     found: dict[str, list[str]] = defaultdict(list)
     for title, code in codes.items():
         if OLD.search(title):
             continue
-        for match in re.finditer(r"\{\{\s*(DropsLine|DropsLineReward|StoreLine)\s*\|([^{}]*)\}\}", code, re.I):
-            _, _, named = _args("x|" + match.group(2))
+        for match in SOURCE_LINE.finditer(code):
+            named = {name: re.sub(r"\{\{.*", "", value, flags=re.S).strip() for name, value in _fields("x|" + match.group(2)).items()}
             item = re.sub(r"[\[\]]", "", named.get("name", "")).split("#")[0]
             if not item:
                 continue
-            if match.group(1).lower() == "storeline":
+            kind = match.group(1).lower()
+            if kind == "storeline":
                 line = f"sold by {title}"
             else:
-                facts = [f for f in (named.get("quantity") and f"quantity {named['quantity']}", named.get("rarity") and f"chance {named['rarity']}") if f]
-                line = f"{'dropped by' if match.group(1).lower() == 'dropsline' else 'reward from'} {title}" + (f" ({', '.join(facts)})" if facts else "")
-            if line not in found[item.lower()]:
-                found[item.lower()].append(line)
+                facts = [f for f in (named.get("quantity") and f"quantity {named['quantity']}", named.get("rarity") and not named["rarity"].endswith("/") and f"chance {named['rarity']}") if f]
+                line = f"{SOURCE_WORDS[kind]} {title}" + (f" ({', '.join(facts)})" if facts else "")
+            item = item.strip().lower()
+            for name in {item, (other or {}).get(item, item)}:
+                if line not in found[name]:
+                    found[name].append(line)
     return found
 
 
@@ -104,7 +116,7 @@ def build(source: Path, target: Path) -> dict[str, float]:
     codes = {title: zlib.decompress(text).decode() for _, title, text in rows}
     redirects = old.execute("SELECT name, title, heading FROM redirects").fetchall()
     old.close()
-    origin = sources(codes)
+    origin = sources(codes, {name.lower(): title.lower() for name, title, heading in redirects})
     links: dict[str, int] = defaultdict(int)
     for code in codes.values():
         for name in set(re.findall(r"\[\[([^\[\]|#:]+)", code)):

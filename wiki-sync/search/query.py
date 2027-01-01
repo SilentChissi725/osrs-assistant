@@ -104,6 +104,16 @@ NOT = re.compile(r"\b(?:non|no|not|without|except|dont want|don't want|instead o
 KIND = {"old": 0.25, "list": 0.1, "table": 0.6, "scenery": 0.6, "npc": 0.85}
 
 
+# Short forms for which the wiki has a page with more than one meaning. Checked with the wiki copy.
+NICKNAMES = {"whip": "Abyssal whip", "bp": "Toxic blowpipe", "blowpipe": "Toxic blowpipe", "claws": "Dragon claws", "tassets": "Bandos tassets", "void": "Void Knight equipment",
+             "jad": "TzTok-Jad", "tent": "Abyssal tentacle", "salve": "Salve amulet", "ppots": "Prayer potion", "prayer pots": "Prayer potion", "ppot": "Prayer potion", "cg": "The Gauntlet (Corrupted)",
+             "fang": "Osmumten's fang", "zuk": "TzKal-Zuk", "kq": "Kalphite Queen", "kbd": "King Black Dragon", "dks": "Dagannoth Kings", "anguish": "Necklace of anguish",
+             "fury": "Amulet of fury", "torture": "Amulet of torture", "sire": "Abyssal Sire", "hydra": "Alchemical Hydra"}
+
+# These have a page with a different meaning.
+NO_NAMES = {"lvl", "lvls", "quiz", "osrs", "rl", "xp", "hp", "gp", "gold", "def", "str", "atk", "irl", "afk", "lol", "pls", "plz", "ty", "thx", "viele", "hat", "der", "die", "das", "und", "wie"}
+
+
 class Search:
     """Reads search.db. The wiki program replaces that file as a whole, thus use fresh() before each question."""
 
@@ -139,6 +149,31 @@ class Search:
             if best:
                 words[place] = best[1]
         return " ".join(words)
+
+    def meant(self, question: str) -> dict[str, str]:
+        """Nicknames and typing errors in a question, with the correct name: {"tbow": "Twisted bow"}.
+
+        Only if it is clear. A wrong name is worse than no name, because the model believes it.
+        """
+        found: dict[str, str] = {}
+        text = f" {key(question)} "
+        for short, name in NICKNAMES.items():
+            if f" {short} " in text:
+                found[short] = name
+                text = text.replace(f" {short} ", " | ")
+        for word in text.split():
+            if not word.isalnum() or word.isdigit() or len(word) < 2 or word in EMPTY or word in COMMON or word in NO_NAMES or self._usual(word):
+                continue
+            page = self.page_of(word) if len(word) <= 7 else None
+            if not page and len(word) >= 6 and (right := self.correct(word)) != word and distance(word, right, 1) <= 1:
+                page = self.page_of(right)
+            if page and key(title := self.pages[page][0]) not in (word, word.rstrip("s")):
+                found[word] = title
+        return found
+
+    def _usual(self, word: str) -> bool:
+        """A word that is in many texts of the wiki is a normal word and not a nickname."""
+        return self.db.execute("SELECT count(*) FROM (SELECT 1 FROM words WHERE words MATCH ? LIMIT 60)", (f'"{word}"',)).fetchone()[0] >= 60
 
     def names(self, question: str, normal_words: bool = False) -> dict[int, float]:
         """Pages that the question names, with a weight. Longer names win: "dragon claws" is not "dragon".
@@ -299,6 +334,10 @@ class Search:
         page = self.page_of(name)
         row = self.db.execute("SELECT slot, needs, bonuses, effect FROM gear WHERE page = ?", (page,)).fetchone() if page else None
         return {"slot": row[0], "needs": json.loads(row[1]), **json.loads(row[2]), "effect": row[3]} if row else None
+
+    def all_gear(self) -> dict[str, dict[str, Any]]:
+        rows = self.db.execute("SELECT page, slot, needs, bonuses FROM gear").fetchall()
+        return {self.pages[page][0]: {"slot": slot, "needs": json.loads(needs), **json.loads(bonuses)} for page, slot, needs, bonuses in rows}
 
     def quests(self) -> dict[str, dict[str, Any]]:
         """All quests with their requirements, see quests.py."""

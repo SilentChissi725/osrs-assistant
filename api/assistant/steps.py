@@ -109,7 +109,7 @@ def place(steps: list[Step], last: str, given: Place | None = None) -> int | Non
 def _talk(text: str) -> str:
     """ "(chat: 1 Yes. | 2 No.)" in words that nobody can mix up with the number of a step."""
     def options(match: re.Match[str]) -> str:
-        found = [option.strip() for option in match.group(1).split(" | ") if option.strip()]
+        found = [re.sub(r"^(\d)(?=[^\d\s])", r"\1 ", option.strip()) for option in match.group(1).split(" | ") if option.strip()]
         numbers = [m.group(1) if (m := re.match(r"(\d)\b", option)) else option for option in found]
         if len(found) < 3 or not all(number.isdigit() for number in numbers):
             return "(talk options: " + ", then ".join(f'"{option}"' for option in found) + ")"

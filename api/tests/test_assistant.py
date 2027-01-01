@@ -36,6 +36,7 @@ def gear(slot: str, text: str, **bonuses: int) -> str:
 
 
 PAGES = {
+    "Slimy demon": "{{Infobox Monster|name = Slimy demon|slaylvl = 85}}\nA demon.\n==Drops==\n{{DropsLine|name=Twisted bow|quantity=1|rarity=1/512|raritynotes={{NamedRef|{{x}}}}}}",
     "Vorkath": "'''Vorkath''' is a dragon with 750 hitpoints.",
     "Vorkath/Strategies": "==Equipment==\nUse a crossbow with ruby bolts.\n==The fight==\nWalk from the acid. " + "Walk again. " * 900,
     "Dragon crossbow": gear("weapon", "The '''dragon crossbow''' requires 64 [[Ranged]] to wield.", arange=94),
@@ -89,7 +90,7 @@ PAGES = {
     "Money making guide/Killing apes": "{{Mmgtable|Activity = Killing apes|Quest = [[Monkey Madness II]]|Category = Combat/Low|kph=1|Output1 = Dragon bones|Output1num = 9}}",
     "Money making guide/Burying": "{{Mmgtable|Activity = Burying|Skill = {{SCP|Prayer|10}}|Category = Skilling|kph=1|Input1 = Prayer potion(4)|Input1num = 1|Output1 = Coins|Output1num = 7000}}",
 }
-NAMES = [("BCP", "Bandos chestplate"), ("Monkey Madness 2", "Monkey Madness II")]
+NAMES = [("Tbow", "Twisted bow"), ("BCP", "Bandos chestplate"), ("Monkey Madness 2", "Monkey Madness II")]
 
 
 def wiki(folder: Path) -> Box:
@@ -331,6 +332,29 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mark("99 Magic", None, None), "99 Magic")
         page = await self.tools.run({"tool": "read_page", "page": "Monkey Madness II", "about": "requirements"})
         self.assertIn("69 [TOO HIGH: the player has 62]", page)
+
+    async def test_nicknames_and_what_the_player_cannot_kill(self):
+        model = Script([{"tool": "read_page", "page": "tbow", "about": "where to get it"}])
+        await self.ask(model, "where do i get a tbow")
+        self.assertIn("Names in the message, from the wiki: tbow = Twisted bow\n", model.last[1]["content"])
+        self.assertIn("dropped by Slimy demon (needs 85 Slayer [TOO HIGH: the player has 62]) (quantity 1, chance 1/512)", model.last[3]["content"])
+        for question in ("what do i need for monkey madness 2", "where do i get a grumblor sword", "i got 99 mining what now"):
+            self.assertEqual(self.tools.meant(question), {}, question)
+        page = await self.tools.run({"tool": "read_page", "page": "Dragon crossbow", "about": "stats"})
+        self.assertIn("[The player HAS this already: Dragon crossbow x1]", page)
+
+    async def test_upgrades_fit_the_money_and_the_levels(self):
+        cost = {"Salve amulet(ei)": 1, "Bandos chestplate": 9_000_000, "Twisted bow": 5}
+        self.tools.prices.exact = lambda name: (cost[name],) * 2 if name in cost else None
+        poor = {**PLAYER, "bank": {"loaded": True, "items": [check.item("Coins", 9_500_000), check.item("Black d'hide body")]}}
+        self.tools.player = Player("P", poor, NOW, lambda: NOW)
+        text = await self.tools.run({"tool": "upgrades", "style": "melee"})
+        self.assertIn("body: Bandos chestplate (melee +0, strength +4, prayer +1) for 9.0m coins, instead of Black d'hide body", text)
+        cost["Bandos chestplate"] = 10_000_000
+        self.assertNotIn("Bandos", await self.tools.run({"tool": "upgrades", "style": "melee"}))
+        self.assertNotIn("Twisted bow", await self.tools.run({"tool": "upgrades", "style": "ranged"}))
+        self.tools.player = Player("I", {**poor, "accountTypeName": "ironman"}, NOW, lambda: NOW)
+        self.assertIn("cannot buy gear", await self.tools.run({"tool": "upgrades", "style": "melee"}))
 
     async def test_a_beginner_gets_no_group_bosses(self):
         self.tools.prices._load = lambda: True

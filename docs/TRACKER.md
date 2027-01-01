@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M3, text answers. Small parts of M1 and M2 are open
-- **State:** `/ask` answers and follows quests with the real account of the owner. The model test (`assistant-compare`) is built and waits for its first run
-- **Next step:** owner merges `model-compare`, updates the container, runs `assistant-compare` and sends `answers.md`. Judge each answer without knowing the model, then open `key.txt`, and select the model with the owner. After that: voice (M4). The owner does not want voice tests now. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC
+- **State:** the model test is done. Gemma 4 12B stays. The errors that it made in the test are corrected and wait for the next update
+- **Next step:** owner merges `gemma-fixes` and updates the container. Then voice (M4), when the owner wants to test voice. Until then: parts of M4 that need no voice test, or the price functions (M7). Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC
 
 ## Session rules
 
@@ -149,6 +149,8 @@ States: open, fixed, watching.
 | 16 | "Whats the next step" gives a summary of the full quest, and says that the player has all items | Real question of the owner | 1 | The model read the full guide and had no place to start. The plugin does not say how far a quest is | | `quest_steps` finds the place from the words of the player and gives the next steps. If the place is not known, the bot asks | watching |
 | 17 | "Ive done the quiz" gives the quiz again. The numbers of our steps look like talk options. "How do i start it" repeats the item list | Real quest of the owner | 1 | The wiki text lost which lines are below a step, so 7 quiz answers became 7 steps. And the model had to remember the place alone | | Lines below a step stay below it (search file format 6). The code keeps the steps that the player got, for 3 days, and selects the next ones. No step numbers. Test: all quests with a quick guide from start to end, each step one time | fixed |
 | 18 | The steps of a quest have the titles "You have" and "Still to get" from the item lists. No hint that other parts are possible while the crops grow | Real quest of the owner | 1 | The model used the format of the item lists for the line "Always have on you" | | The code writes BRING. The player can ask what to do while he waits | watching |
+| 19 | "Where do I get a whip" has no sources. 1,374 items had no "where to get" part, for example abyssal whip, berserker ring, ranger boots | Model test | 2 | Our error. A drop line with a footnote has a template in it, and the program skipped such lines. Different names such as "(uncharged)" were also missing | | Read nested templates and different names (search file format 7). Now 44 of 3,753 items have no sources | fixed |
+| 20 | Both models do not know "tbow", and look up invented names | Model test | 1 | The wiki copy knows the nickname, but the model did not ask for it | | The code writes "tbow = Twisted bow" below the question. Only clear cases, because the model believes each name | watching |
 
 ## Session notes
 
@@ -190,6 +192,7 @@ States: open, fixed, watching.
 | 2027-01-01 | The plan is JSON in a form that the model server forces, not the tool format of the model | It works the same with each model, so Qwen and Gemma can be compared, and a small model cannot write a damaged plan |
 | 2027-01-01 | Conversation memory: 30 minutes, and no end while the player is in a voice channel (at most 6 hours) | Owner's request, mostly for quests. Before: 15 minutes |
 | 2027-01-01 | Requirements of quests are compared in code, not by the LLM | The owner uses the bot mostly for quests, and B5: no number work in the LLM. All 209 quests of the plugin have a wiki page with readable requirements |
+| 2027-01-01 | Gemma 4 12B stays the language model | Model test with 40 questions, each answer read. Good answers: Gemma 26, Qwen 10. Wrong or misleading: Gemma 5, Qwen 13. Gemma was also faster. Qwen invented items, bosses and quests. The test was not blind, because the key came together with the answers |
 
 ## Measurements
 
@@ -210,6 +213,7 @@ States: open, fixed, watching.
 | 2027-01-01 | `/ask`, first run with Gemma on the server, 12 questions | Mean 17.3 s, slowest 48.0 s. 11 of 12 passed the word check, but 4 answers had errors when read | 15 s |
 | 2027-01-01 | `/ask`, second run with Gemma on the server, 17 questions | Mean 12.0 s, first word after 6.8 s, slowest 19.3 s. 16 of 17 passed the word check. Read: about 5 answers with a wrong detail | 15 s |
 | 2027-01-01 | `/ask` with the real account of the owner, 3 quest questions | 14, 15 and 18 s | 15 s |
+| 2027-01-01 | Model test, 40 questions, both models on the graphics card | Gemma: 26 good, 9 with a wrong detail, 5 wrong, mean 18.9 s. Qwen: 10 good, 17 with a wrong detail, 13 wrong, mean 22.9 s. The word check said 35 and 37, thus it is too weak for this decision | |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |
