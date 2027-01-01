@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M3, text answers. Small parts of M1 and M2 are open
-- **State:** the owner follows a real quest with `/ask`, and the place in the quest is correct. Small corrections (issue 18) wait for the next update
-- **Next step:** owner merges `quest-waiting` when he has time. An update clears the places in quests. Then the model test with 40 questions, many of them about quests. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
+- **State:** `/ask` answers and follows quests with the real account of the owner. The model test (`assistant-compare`) is built and waits for its first run
+- **Next step:** owner merges `model-compare`, updates the container, runs `assistant-compare` and sends `answers.md`. Judge each answer without knowing the model, then open `key.txt`, and select the model with the owner. After that: voice (M4). The owner does not want voice tests now. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC
 
 ## Session rules
 

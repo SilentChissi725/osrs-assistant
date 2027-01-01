@@ -1,6 +1,7 @@
 """The model is a script here. How a real model answers is measured on the server: assistant-check."""
 
 import json
+import re
 import tempfile
 import unittest
 import zlib
@@ -13,7 +14,7 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from assistant.agent import ask, sources
 from assistant.bosses import difficulty
-from assistant import check
+from assistant import check, compare
 from assistant.marks import mark
 from assistant.model import LlamaServer, ModelProblem
 from assistant.player import Player
@@ -302,6 +303,17 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         text = await tools.run({"tool": "quest_check", "quest": "Monkey Madness II"})
         self.assertIn("30 Lemons", text.split("still GET")[0])
         self.assertIn("neck: USE Salve amulet(ei) (", await tools.run({"tool": "my_gear", "style": "ranged"}))
+
+    def test_the_comparison_does_not_say_which_model_is_which(self):
+        questions = [q for _, _, talk in compare.QUESTIONS for q in talk]
+        self.assertEqual(len(questions), 40)
+        for _, must, wrong in questions:
+            re.compile(must), re.compile(wrong)
+        result = check.Result("how much is it", False, "7", "It is 7.", good=True, first_word=1, seconds=2, plans=[(1, "x", [{"tool": "prices", "names": "y"}])], numbers=["y: 7"])
+        text = compare.write(self.folder, {"Model 1": [("fact", "normal", result)], "Model 2": [("fact", "normal", result)]}).read_text()
+        self.assertEqual(text.count("ok: It is 7."), 2)
+        self.assertIn("PRICES: y: 7", text)
+        self.assertNotRegex(text.lower(), "gemma|qwen")
 
     def test_sources_know_whole_names(self):
         pages = {"Dragon Slayer I": "1", "Dragon Slayer II": "2"}

@@ -66,6 +66,14 @@ answer="$(ask)"
 check "without search data, the assistant says that it is not ready" '[[ $answer == *"preparing my wiki search"* ]] || { echo "$answer"; false; }'
 check "the check command of the assistant can start" 'docker exec "$NAME" sh -c "grep -q assistant.check /usr/local/bin/assistant-check && command -v setpriv" >/dev/null'
 
+docker exec -u 99:100 -w /opt/osrs/wiki-sync -e PYTHONPATH=/opt/osrs/python "$NAME" python3 -c '
+from pathlib import Path
+from search.index import build
+build(Path("/data/Wiki/pages.db"), Path("/data/Wiki/search.db"))' >/dev/null 2>&1
+# The small model cannot hold our questions. Here it counts only that the second server starts, stops, and the file is there.
+compared="$(timeout 400 docker exec "$NAME" assistant-compare ggml-org/test-model-stories260K 2>&1)"
+check "two models can be compared" '[[ $compared == *"Ready. The answers are in answers.md"* ]] && docker exec "$NAME" grep -q "^Model 2: ggml-org" /data/Compare/key.txt && ! docker exec "$NAME" curl -fs -m 3 http://127.0.0.1:8082/health >/dev/null 2>&1 || { echo "$compared" | tail -n 20; false; }'
+
 run() { docker run --rm --entrypoint "$1" "$IMAGE" "${@:2}" 2>&1; }
 out="$(run node -e "import('/opt/osrs/node_modules/@snazzah/davey/index.js').then((d) => console.log('voice', (d.default ?? d).DAVE_PROTOCOL_VERSION))")"
 check "the voice encryption module loads" '[[ $out == voice\ [0-9]* ]]'

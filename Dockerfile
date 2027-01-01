@@ -49,6 +49,8 @@ LABEL org.opencontainers.image.source=https://github.com/SilentChissi725/osrs-as
 EXPOSE 8443
 # "docker exec OSRS-Assistant assistant-check" shows how the model thinks and answers, with an invented player.
 RUN printf '#!/bin/sh\ncd /opt/osrs/api && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/osrs/python:/opt/osrs/wiki-sync exec setpriv --reuid 99 --regid 100 --clear-groups python3 -m assistant.check "$@"\n' > /usr/local/bin/assistant-check && chmod 755 /usr/local/bin/assistant-check
+# "docker exec OSRS-Assistant assistant-compare" asks two models the same questions. The answers go to /data/Compare.
+RUN printf '#!/bin/sh\ninstall -d -o 99 -g 100 /data/Compare && cd /opt/osrs/api && PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=/opt/osrs/python:/opt/osrs/wiki-sync exec setpriv --reuid 99 --regid 100 --clear-groups python3 -m assistant.compare "$@"\n' > /usr/local/bin/assistant-compare && chmod 755 /usr/local/bin/assistant-compare
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD ["node", "/opt/osrs/dist/healthcheck.js"]
 # start.js runs as root only to prepare /data. All other programs run as user 99:100.
 USER 0:0

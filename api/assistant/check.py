@@ -12,11 +12,13 @@ import os
 import re
 import sys
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import AsyncIterator
 
-from search.query import Box
+from search.query import Box, Search
 
-from .agent import ask
+from .agent import Model, ask
 from .model import LlamaServer, ModelProblem
 from .player import Player
 from .prices import Prices
@@ -90,6 +92,97 @@ async def ready(model: LlamaServer, wiki: Box) -> bool:
     return False
 
 
+@dataclass
+class Result:
+    question: str
+    follow_up: bool
+    must: str
+    answer: str = ""
+    problem: str = ""
+    good: bool = False
+    first_word: float = 0.0
+    seconds: float = 0.0
+    plans: list[tuple[float, str, list[dict]]] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)
+    numbers: list[str] = field(default_factory=list)  # results with prices, which nobody can look up later
+
+    @property
+    def mark(self) -> str:
+        return "PROBLEM" if self.problem else "CHECK" if not self.good else "ok" if self.must else "READ THIS"
+
+
+class Noted(Tools):
+    """Keeps the results with prices."""
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self.numbers: list[str] = []
+
+    async def run(self, call: dict) -> str:
+        text = await super().run(call)
+        if call["tool"] in ("prices", "money_makers"):
+            self.numbers.append(text[:1500])
+        return text
+
+
+def test_data(wiki: Search, kind: str = "normal") -> dict:
+    quests = [{"name": name, "state": "NOT_STARTED" if name in NOT_FINISHED else "FINISHED"} for name in wiki.quests()]
+    return {**PLAYER, "accountTypeName": kind, "quests": {"finished": len(quests) - len(NOT_FINISHED), "total": len(quests), "questPoints": 240, "entries": quests}}
+
+
+async def talk_with(model: Model, wiki: Search, prices: Prices, talk: list[tuple[str, str, str]], kind: str = "normal") -> AsyncIterator[Result]:
+    """The questions of one conversation. Gives each answer when it is there."""
+    data = test_data(wiki, kind)
+    history: list[tuple[str, str]] = []
+    pages: list[str] = []
+    places: dict = {}
+    for question, must, wrong in talk:
+        player = Player("Tester One", data, int(time.time()) - 600)
+        tools = Noted(wiki, player, prices, kills)
+        tools.places = places
+        result = Result(question, bool(history), must)
+        start = time.time()
+        try:
+            async for event in ask(model, tools, player, question, history, pages, next(reversed(places), "")):
+                now = time.time() - start
+                if "plan" in event:
+                    result.plans.append((now, event["plan"], event["lookups"]))
+                elif "text" in event and not result.first_word:
+                    result.first_word = now
+                elif "answer" in event:
+                    result.seconds, result.answer = now, event["answer"]
+                    result.sources = [s["title"] for s in event["sources"]]
+                    result.good = bool(re.search(must, result.answer)) and not (wrong and re.search(wrong, result.answer))
+                    history.append((question, result.answer))
+                    places = {**places, **tools.given}
+                    pages = list(dict.fromkeys([*tools.read, *pages]))[:5]
+        except ModelProblem as error:
+            result.problem = str(error)
+        result.numbers = tools.numbers
+        yield result
+
+
+def report(result: Result) -> str:
+    lines = [f"=== {'(follow-up) ' if result.follow_up else ''}{result.question}"]
+    for now, meaning, calls in result.plans:
+        text = "; ".join(f"{c['tool']} {json.dumps({k: v for k, v in c.items() if k != 'tool'}, ensure_ascii=False)}" for c in calls)
+        lines.append(f"  [{now:.1f} s] {meaning}\n           looks up: {text or 'nothing more'}")
+    if result.problem:
+        lines.append(f"  PROBLEM: {result.problem}")
+    else:
+        lines.append(f"  [{result.seconds:.1f} s, first word after {result.first_word:.1f} s] {result.mark}: {result.answer}\n           sources: {', '.join(result.sources)}")
+    return "\n".join(lines)
+
+
+def summary(results: list[Result]) -> str:
+    done = [r for r in results if not r.problem]
+    if not done:
+        return "No answers."
+    times = [r.seconds for r in done]
+    return (f"{sum(r.good for r in done)} of {len(results)} pass the word check. First word after {sum(r.first_word for r in done) / len(done):.1f} s, "
+            f"full answer after {sum(times) / len(done):.1f} s (mean), {max(times):.1f} s (slowest)")
+
+
 async def main() -> int:
     box = Box(Path(os.environ.get("WIKI_FOLDER", "/data/Wiki")) / "search.db")
     prices = Prices(Path(os.environ.get("PRICES_FOLDER", "/data/Prices")))
@@ -97,42 +190,13 @@ async def main() -> int:
     if not await ready(model, box):
         return 1
     wiki = box.fresh()
-    quests = [{"name": name, "state": "NOT_STARTED" if name in NOT_FINISHED else "FINISHED"} for name in wiki.quests()]
-    data = {**PLAYER, "quests": {"finished": len(quests) - len(NOT_FINISHED), "total": len(quests), "questPoints": 240, "entries": quests}}
     talks = [[(q, "", "") for q in sys.argv[1:]]] if sys.argv[1:] else TALKS  # your own questions are one conversation
-    good, total, first, times = 0, 0, [], []
+    results = []
     for talk in talks:
-        history: list[tuple[str, str]] = []
-        pages: list[str] = []
-        places: dict = {}
-        for question, must, wrong in talk:
-            player = Player("Tester One", data, int(time.time()) - 600)
-            tools = Tools(wiki, player, prices, kills)
-            tools.places = places
-            print(f"\n=== {'(follow-up) ' if history else ''}{question}", flush=True)
-            start, begun, total = time.time(), False, total + 1
-            try:
-                async for event in ask(model, tools, player, question, history, pages, next(reversed(places), "")):
-                    if "plan" in event:
-                        calls = "; ".join(f"{c['tool']} {json.dumps({k: v for k, v in c.items() if k != 'tool'})}" for c in event["lookups"])
-                        print(f"  [{time.time() - start:.1f} s] {event['plan']}\n           looks up: {calls or 'nothing more'}", flush=True)
-                    elif "text" in event and not begun:
-                        begun = True
-                        first.append(time.time() - start)
-                    elif "answer" in event:
-                        times.append(time.time() - start)
-                        text = event["answer"]
-                        ok = bool(re.search(must, text)) and not (wrong and re.search(wrong, text))
-                        good += ok
-                        mark = "CHECK" if not ok else "READ THIS" if not must else "ok"
-                        print(f"  [{times[-1]:.1f} s, first word after {first[-1]:.1f} s] {mark}: {text}\n           sources: {', '.join(s['title'] for s in event['sources'])}", flush=True)
-                        history.append((question, text))
-                        places = {**places, **tools.given}
-                        pages = list(dict.fromkeys([*tools.read, *pages]))[:5]
-            except ModelProblem as error:
-                print(f"  PROBLEM: {error}")
-    if times:
-        print(f"\n{good} of {total} pass the word check. First word after {sum(first) / len(first):.1f} s, full answer after {sum(times) / len(times):.1f} s (mean), {max(times):.1f} s (slowest)")
+        async for result in talk_with(model, wiki, prices, talk):
+            results.append(result)
+            print("\n" + report(result), flush=True)
+    print("\n" + summary(results))
     return 0
 
 
