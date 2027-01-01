@@ -107,6 +107,13 @@ class Quests:
                     break
         return total
 
+    def missing(self, name: str) -> str:
+        """Short, for the steps. The player can also have these items in a place that the plugin does not see."""
+        if not self.own or self.state(name) == "FINISHED":
+            return ""
+        absent = [item["text"][:60] for item in self.known[name]["items"] if item["exact"] and not item["later"] and self._count(item["names"], True) < item["count"]]
+        return f"Items for this quest that the player does NOT have in his data: {_list(absent)}. The data is {self.player.old()}." if absent else "The player has the items for this quest."
+
     def _items(self, items: list[dict[str, Any]]) -> str:
         if not self.own:
             return "Items: " + _list([item["text"][:110] for item in items])
@@ -127,7 +134,7 @@ class Quests:
                 self.must["get"].append(names)
             else:
                 unsure.append(text)
-        lines = [f"Items for the quest that the player HAS: {_list(have) or 'none'}", f"Items for the quest that he must still GET: {_list(get) or 'none'}"]
+        lines = [f"The item data is {self.player.old()}.", f"Items for the quest that the player HAS: {_list(have) or 'none'}", f"Items for the quest that he must still GET: {_list(get) or 'none'}"]
         if later:
             lines.append(f"Items that he gets during the quest: {_list(later)}")
         if unsure:
@@ -190,7 +197,7 @@ class Quests:
             lines.append("Recommended: " + _list(quest["recommended"])[:700] + ".")
         if quest["kills"]:
             lines.append("Must kill: " + _list(quest["kills"])[:500] + ".")
-        lines.append(f'For the steps, read the page "{quest["page"]}/Quick guide".')
+        lines.append("For the steps, use quest_steps.")
         return "\n".join(lines), quest["page"]
 
     def next(self) -> str:

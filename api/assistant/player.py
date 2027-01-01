@@ -58,6 +58,9 @@ class Player:
     def __init__(self, rsn: str, data: dict[str, Any], taken: int, clock: Callable[[], float] = time.time) -> None:
         self.rsn, self.data, self.taken, self.clock = rsn, data, taken, clock
 
+    def old(self) -> str:
+        return age(self.clock() - self.taken)
+
     def levels(self) -> dict[str, int]:
         skills = self.data.get("skills") or {}
         return {name: s["level"] for name, s in skills.items() if isinstance(s, dict) and isinstance(s.get("level"), int)}
@@ -76,7 +79,9 @@ class Player:
             for item in box["items"]:
                 if not isinstance(item, dict) or not item.get("name") or not item.get("quantity"):
                     continue
-                entry = found.setdefault(item["name"], {"quantity": 0, "places": [], "value": 0})
+                # On a free-to-play world, the game writes "Rake (Members)". It is the same item.
+                title = re.sub(r" \(Members\)$", "", item["name"])
+                entry = found.setdefault(title, {"quantity": 0, "places": [], "value": 0})
                 entry["quantity"] += item["quantity"]
                 entry["value"] += item.get("value") or 0
                 name = re.sub(r"(?<!^)([A-Z])", r" \1", place).lower()

@@ -31,6 +31,7 @@ TALKS = [
     [("where do i get a fire cape", r"(?i)jad|fight cave", "")],
     [("what should i kill to make money, im kinda new to bossing", r"", r"(?i)corporeal|graardor|twisted bow")],
     [("can i start monkey madness 2", r"(?i)69", r"(?i)70 crafting.{0,30}(?:missing|too low)"), ("which of those items do i have already", r"(?i)pickaxe|hammer", ""), ("ok and which quest should i do first then", "", "")],
+    [("how do i start enlightened journey", r"(?i)auguste", ""), ("ok i talked to him, whats the next step", "", r"(?i)all (?:the )?(?:necessary |required )?items")],
     [("whats the first step of dragon slayer 2", r"(?i)finished|completed|done", r"(?i)need to reach")],
     [("im doing dragon quest 2, what items do i need to bring?", r"(?is)(?:finished|completed).*seal of passage", "")],
     [("what do i need for song of the elves", r"(?i)mourning", ""), ("how do i start the first quest i am missing", r"(?i)lathas", "")],
@@ -63,7 +64,7 @@ PLAYER = {
         item("Diamond bolts (e)", 500, 300_000), item("Ranger boots", 1, 32_000_000), item("Fire cape"), item("Dragon defender"), item("Archers ring", 1, 3_800_000),
         item("Shark", 400, 280_000), item("Prayer potion(4)", 60, 500_000), item("Extended super antifire(4)", 12, 200_000), item("Anti-venom+(4)", 9, 150_000),
         item("Trident of the seas"), item("Mystic robe top", 1, 70_000), item("Mystic robe bottom", 1, 46_000),
-        item("Rune pickaxe", 1, 18_000), item("Tinderbox"), item("Spade"), item("Rope", 4), item("Hammer"), item("Pestle and mortar"), item("Steel platebody", 1, 1_000)]},
+        item("Rune pickaxe (Members)", 1, 18_000), item("Tinderbox"), item("Spade"), item("Rope (Members)", 4), item("Hammer"), item("Pestle and mortar (Members)"), item("Steel platebody", 1, 1_000)]},
 }
 
 

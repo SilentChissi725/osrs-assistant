@@ -13,14 +13,16 @@ from .money import KINDS, money_makers
 from .player import STYLES, Player
 from .prices import Prices
 from .quests import Quests
+from .steps import next_steps
 
 MAX_RESULT = 6500  # characters for one lookup
 
 # The model must see this text: the form of its plan forces the names, but the model does not see the form.
 GUIDE = """search_wiki {"query"}: search the OSRS Wiki. Write a short, clear query with the correct names of the game.
 quest_check {"quest"}: all requirements of one quest compared with this player: levels, earlier quests, items in the bank. Use it for each question about starting, needing or preparing a quest, also if the player asks again about its items.
+quest_steps {"quest", "last"}: the next steps of a quest, with the talk options. Use it for "what now" and "next step". "last" is what the player did last, in his words, or the last step that you gave him if he says that it is done. Empty if nobody said it.
 next_quests {}: which quests this player can do now, and which are near.
-read_page {"page", "about"}: read one wiki page. Good pages: "<Boss>/Strategies" for gear and tactics, "<Quest>/Quick guide" for the steps of a quest, "<Item>" for stats and sources, "<Skill> training", "Money making guide". "about" says which part you need.
+read_page {"page", "about"}: read one wiki page. Good pages: "<Boss>/Strategies" for gear and tactics, "<Item>" for stats and sources, "<Skill> training", "Money making guide". "about" says which part you need.
 my_gear {"style"}: the best melee, ranged or magic gear that this player has, for each slot, with special effects, prayers, potions and food. Use it for each question about gear or setups.
 my_items {"names"}: how many of some items the player has. Example: "shark, prayer potion". Empty: the most valuable items.
 my_progress {"about", "words"}: diaries, combat achievements, slayer or the quest list of this player. "words" is a name, or empty for a list.
@@ -39,6 +41,7 @@ def _form(tool: str, **fields: Any) -> dict[str, Any]:
 FORMS = [
     _form("search_wiki", query=_text),
     _form("quest_check", quest=_text),
+    _form("quest_steps", quest=_text, last=_text),
     _form("next_quests"),
     _form("read_page", page=_text, about=_text),
     _form("my_gear", style={"enum": list(STYLES)}),
@@ -64,6 +67,7 @@ class Tools:
         return {
             "search_wiki": lambda: f"Searching the wiki: {call['query']}",
             "quest_check": lambda: f"Comparing your account with the quest: {call['quest']}",
+            "quest_steps": lambda: f"Looking for your next step: {call['quest']}",
             "next_quests": lambda: "Looking which quests you can do",
             "read_page": lambda: f"Reading: {call['page']}",
             "my_gear": lambda: f"Looking at your {call['style']} gear",
@@ -83,6 +87,8 @@ class Tools:
             if page:
                 self._opened(page, "https://oldschool.runescape.wiki/w/" + page.replace(" ", "_").replace("?", "%3F"))
             return text
+        if tool == "quest_steps":
+            return self._steps(call["quest"], call["last"])
         if tool == "next_quests":
             return self.quests.next()
         if tool == "search_wiki":
@@ -126,6 +132,18 @@ class Tools:
             lines.append(f"[{hit.title}{' > ' + hit.heading if hit.heading else ''}]\n{hit.text}")
             size += len(hit.text)
         return "\n\n".join(dict.fromkeys(lines))
+
+    def _steps(self, quest: str, last: str) -> str:
+        name = self.quests.name(label(re.sub(r"(?i)/(quick|full) guide$", "", self._title(quest) or quest)))
+        if not name:
+            return f'There is no quest "{quest}". Use search_wiki to find its correct name.'
+        page = self.quests.known[name]["page"]
+        found = self.search.read(page + "/Quick guide", limit=200_000) if self.search.page_of(page + "/Quick guide") else None
+        if not found:
+            return self._read(page, last or "walkthrough")
+        self._opened(found["title"], found["link"])
+        text = next_steps(name, found["parts"], self.quests.state(name) if self.player else None, last)
+        return f"{text}\n{self.quests.missing(name)}"
 
     def _read(self, page: str, about: str) -> str:
         quest, _, guide = page.partition("/")
