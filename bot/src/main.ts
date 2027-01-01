@@ -4,6 +4,7 @@ import { readConfig } from "./config.js";
 import { beat, HEARTBEAT_MS } from "./heartbeat.js";
 import { llmState, type LlmState } from "./llm.js";
 import { answerProblem } from "./problems.js";
+import { voicePresence } from "./presence.js";
 import { FATAL_EXIT } from "./supervisor.js";
 
 const result = readConfig(process.env);
@@ -52,6 +53,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     console.error(answerProblem(interaction.commandName, error));
   }
 });
+client.on(Events.VoiceStateUpdate, (before, after) => voicePresence.update(after.id, before.channelId, after.channelId));
 client.on(Events.Error, (error) => console.error(`Discord error: ${error.message}`));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

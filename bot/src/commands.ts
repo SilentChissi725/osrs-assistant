@@ -6,9 +6,10 @@ import {
   type ChatInputCommandInteraction,
 } from "discord.js";
 import { AccountProblem, accounts, accountText, kills, killsText, listText, register, registerText, searchWiki, unlink, use } from "./accounts.js";
-import { askAssistant, answerText, forget } from "./ask.js";
+import { answerText, askAssistant, forget, progressText } from "./ask.js";
 import type { Config } from "./config.js";
 import { llmState } from "./llm.js";
+import { voicePresence } from "./presence.js";
 import { priceStatus } from "./prices.js";
 import { statusText } from "./status.js";
 import { askForUpdate, foundText, wikiStatus, wikiText } from "./wiki.js";
@@ -19,7 +20,7 @@ const rsn = (description: string, required: boolean) =>
 export const COMMANDS: ApplicationCommandDataResolvable[] = [
   {
     name: "ask",
-    description: "Ask the Wise Old Man anything about OSRS. Only you see the answer",
+    description: "Ask the Wise Old Man about OSRS. He remembers your last questions. Only you see it",
     options: [{ name: "question", description: "Write it as you like, typing errors are fine", type: Option.String, required: true, maxLength: 1000 }],
   },
   { name: "forget", description: "Start a new conversation: the Wise Old Man forgets your last questions" },
@@ -107,12 +108,14 @@ async function answer(interaction: ChatInputCommandInteraction, config: Config, 
 /** The answer can take some seconds, so the player sees what happens until then. */
 async function runAsk(interaction: ChatInputCommandInteraction): Promise<void> {
   const question = interaction.options.getString("question", true);
+  const member = interaction.inCachedGuild() ? interaction.member : undefined;
+  const voiceSince = voicePresence.since(interaction.user.id, Boolean(member?.voice.channelId));
   let shown = 0;
-  const reply = await askAssistant(interaction.user.id, question, async (step) => {
+  const reply = await askAssistant(interaction.user.id, question, async (progress) => {
     if (Date.now() - shown < 1_200) return; // Discord limits the number of changes.
     shown = Date.now();
-    await interaction.editReply({ content: `🔎 ${step}…`, allowedMentions: { parse: [] } }).catch(() => undefined);
-  });
+    await interaction.editReply({ content: progressText(question, progress), allowedMentions: { parse: [] } }).catch(() => undefined);
+  }, voiceSince);
   const [first = "", ...rest] = answerText(question, reply);
   await interaction.editReply({ content: first, allowedMentions: { parse: [] } });
   for (const content of rest) await interaction.followUp({ content, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });

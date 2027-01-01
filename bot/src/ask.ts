@@ -9,12 +9,20 @@ export interface Reply {
   error?: string;
 }
 
+export interface Progress {
+  step?: string;
+  /** The answer so far, while the model writes it. */
+  text?: string;
+}
+
 /** The assistant sends one line of JSON for each step. The last line has the answer or a problem. */
-export async function askAssistant(discord: string, question: string, onStep: (step: string) => Promise<void>, url = ASSISTANT_URL): Promise<Reply> {
+export async function askAssistant(
+  discord: string, question: string, onProgress: (progress: Progress) => Promise<void>, voiceSince?: number, url = ASSISTANT_URL,
+): Promise<Reply> {
   try {
     const response = await fetch(`${url}/ask`, {
       method: "POST",
-      body: JSON.stringify({ discord, question }),
+      body: JSON.stringify({ discord, question, voice_since: voiceSince }),
       headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(600_000), // other questions can be first
     });
@@ -27,8 +35,8 @@ export async function askAssistant(discord: string, question: string, onStep: (s
       const lines = rest.split("\n");
       rest = lines.pop() ?? "";
       for (const line of lines) {
-        const event = JSON.parse(line) as Reply & { step?: string };
-        if (event.step) await onStep(event.step);
+        const event = JSON.parse(line) as Reply & Progress;
+        if (event.step || event.text) await onProgress(event);
         else last = event;
       }
     }
@@ -45,6 +53,13 @@ export async function forget(discord: string, url = ASSISTANT_URL): Promise<void
     headers: { "Content-Type": "application/json" },
     signal: AbortSignal.timeout(5_000),
   }).catch(() => undefined);
+}
+
+/** What the player sees while the assistant works. */
+export function progressText(question: string, { step, text }: Progress): string {
+  if (!text) return `🔎 ${step}…`;
+  const start = `> ${question.replace(/\s+/g, " ").slice(0, 300)}\n`;
+  return `${start}${text.slice(0, MAX_MESSAGE - start.length - 3)} ✍️`;
 }
 
 /** The messages for Discord. A long answer becomes more than one message, divided between lines. */

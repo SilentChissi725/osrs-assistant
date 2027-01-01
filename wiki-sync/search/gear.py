@@ -32,7 +32,24 @@ def _needs(code: str) -> dict[str, int]:
     return {}
 
 
-def gear(code: str) -> tuple[str, str, str] | None:
+def _effect(code: str) -> str:
+    """The sentence about a special effect: "a 20% increase in accuracy and damage when fighting undead monsters"."""
+    name = re.search(r"^.{0,40}'''", code, re.M)
+    text = code[name.start() if name else 0:]
+    passive = re.search(r"\n==+ *(?:Passive|Special) effects? *==+\n(.{0,1500})", text, re.S | re.I)
+    for part in (text.split("\n==")[0][:3500], passive.group(1) if passive else ""):
+        part = re.sub(r"<!--.*?-->|<ref[^>]*/>|<ref.*?</ref>|\[\[File:[^\n]*", "", part, flags=re.S | re.I)
+        for _ in range(4):
+            part = re.sub(r"\{\{[^{}]*\}\}", "", part)
+        part = re.sub(r"\[\[(?:[^\[\]|]*\|)?([^\[\]]*)\]\]", r"\1", part).replace("'''", "").replace("''", "")
+        for sentence in re.split(r"(?<=[.])\s", part):
+            sentence = re.sub(r"\{\{.*", "", sentence, flags=re.S)
+            if re.search(r"\d%", sentence) and re.search(r"accura|damage", sentence, re.I) and not re.search(r"special attack|chance|\bset\b|player-killing", sentence, re.I):
+                return " ".join(re.split(r"\n", sentence.strip())[-1].split())[:230]
+    return ""
+
+
+def gear(code: str) -> tuple[str, str, str, str] | None:
     """An item can have more versions. Then the best one counts: charged, not broken."""
     box = _find(code, "Infobox Bonuses")
     if not box:
@@ -48,4 +65,4 @@ def gear(code: str) -> tuple[str, str, str] | None:
         if not best or sum(now.values()) > sum(best.values()):
             best = now
     slot = next((named[k] for k in ("slot", "slot1") if named.get(k)), "").lower()
-    return (slot, json.dumps(_needs(code)), json.dumps(best)) if slot else None
+    return (slot, json.dumps(_needs(code)), json.dumps(best), _effect(code)) if slot else None

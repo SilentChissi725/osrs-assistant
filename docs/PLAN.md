@@ -305,13 +305,17 @@ Steps (`api/assistant/agent.py`):
 4. **Look again.** The LLM reads the results. If something important is missing, it plans more lookups. After 3 rounds, or 26,000 characters, it must answer.
 5. **Answer** in normal language, with the items that the player has. The bot adds the links to the wiki pages. For voice, use 1 to 3 short sentences and no links.
 
-The player sees each step in Discord ("Reading: Vorkath/Strategies…"). The LLM keeps the last 3 questions and answers of each player for 15 minutes.
+The player sees each step in Discord ("Reading: Vorkath/Strategies…"), and then the answer while the LLM writes it.
+
+**Conversation:** the LLM knows the last 6 questions and answers of the player, and which wiki pages it read for them. Then "what is the next step?" works. The conversation ends after 30 minutes without a question, or with `/forget`. While the player is in a voice channel it does not end, at most for 6 hours. It is only in memory, never in a file.
 
 | Lookup | Function |
 |---|---|
 | `search_wiki` | Search with a query that the LLM writes. The search corrects typing errors and removes unwanted words ("non-melee") |
+| `quest_check` | All requirements of a quest compared with the player: levels, earlier quests in the correct order, items in the bank |
+| `next_quests` | Quests that the player can do now, and quests that are near |
 | `read_page` | Read one page, or the parts of it that fit |
-| `my_gear` | Best melee, ranged or magic gear that the player has, for each slot, with the numbers. Marks items that the player cannot wear yet |
+| `my_gear` | Best melee, ranged or magic gear that the player has, for each slot, with the numbers and special effects, the correct prayers, potions and food. Marks items that the player cannot wear yet |
 | `my_items` | Number and place of items, in all storage. Knows nicknames |
 | `my_progress` | Quests, diaries, combat achievements, slayer |
 | `my_kills` | Boss kills and raids from the hiscores |
@@ -338,9 +342,9 @@ A score of 0 on the hiscores means that the player never did it. Kills are "unkn
 | Learning | 5 to 49 | Give the normal method |
 | Experienced | 50 or more | Give the fast method |
 
-**Best setup for an activity:** the strategy page of the wiki says what is good there, and `my_gear` says what the player has. The numbers of an item do not show its special effects or set effects. The wiki page does.
+**Best setup for an activity:** the strategy page of the wiki says what is good there, and `my_gear` says what the player has. The effect of one item ("20% more damage against undead monsters") comes from its wiki page. Set effects are only on the strategy page.
 
-**Money makers:** 578 guides of the wiki are in a table with levels, quests, supplies and loot. The wiki makes its profit table with program code, so the profit is not in the copy. We calculate it: loot at the "sell now" price minus 2% tax, supplies at the "buy now" price. Removed: methods with levels or quests that are too far away, and methods with an unknown supply price. Marked: Wilderness, expensive supplies, a weapon that the player does not have. Ironman accounts get the ironman guide. Not in the table: farm runs and other guides that need program code.
+**Money makers:** 578 guides of the wiki are in a table with levels, quests, supplies and loot. The wiki makes its profit table with program code, so the profit is not in the copy. We calculate it: loot at the "sell now" price minus 2% tax, supplies at the "buy now" price. Removed: methods with levels or quests that are too far away, and methods with an unknown supply price. Marked: Wilderness, expensive supplies, a weapon that the player does not have. Each fight has a difficulty: good for a beginner, for players with boss experience, or very difficult alone. This list is our own judgement (`api/assistant/bosses.py`). Ironman accounts get the ironman guide. Not in the table: farm runs and other guides that need program code.
 
 Answer rules:
 
@@ -372,7 +376,7 @@ Test Qwen 3.5 9B and Gemma 4 12B with the same 40 questions in M3. Use 15 fact, 
 | `/join`, `/leave` | Put the bot in the voice channel, or remove it | Visible |
 | `/wiki update` | Start a wiki update. Owner only | Hidden |
 
-The bot keeps the last 6 messages for each player for 15 minutes. Then "and what about the hard diary?" works.
+The bot remembers the conversation, see section 8. Then "and what about the hard diary?" works. Voice questions (M4) use the same memory. To decide in M4: an open voice answer must not repeat things from a hidden `/ask`.
 
 ### Voice sequence
 

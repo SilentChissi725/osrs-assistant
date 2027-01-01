@@ -61,7 +61,14 @@ wait_for "\[assistant\] Ready"
 ready=1; for _ in $(seq 90); do docker exec "$NAME" curl -fs http://127.0.0.1:8080/health >/dev/null 2>&1 && ready=0 && break; sleep 1; done
 plans="$(docker exec -i -u 99:100 -w /opt/osrs/api -e PYTHONPATH=/opt/osrs/python:/opt/osrs/wiki-sync "$NAME" python3 - <"$(dirname "$0")/plan_check.py" 2>&1)"
 check "a real model server accepts the form of the plans" '[ $ready = 0 ] && [[ $plans == *"plan starts well"* ]] || { echo "$plans"; docker logs "$NAME" 2>&1 | grep "\[model\]" | tail -n 15; false; }'
-answer="$(docker exec "$NAME" curl -s -m 300 -H "Content-Type: application/json" -d '{"discord":"1","question":"hello"}' http://127.0.0.1:8091/ask 2>&1)"
+ask() { docker exec "$NAME" curl -s -m 300 -H "Content-Type: application/json" -d '{"discord":"1","question":"hello"}' http://127.0.0.1:8091/ask 2>&1; }
+answer="$(ask)"
+check "without search data, the assistant says that it is not ready" '[[ $answer == *"preparing my wiki search"* ]] || { echo "$answer"; false; }'
+docker exec -u 99:100 -w /opt/osrs/wiki-sync -e PYTHONPATH=/opt/osrs/python "$NAME" python3 -c '
+from pathlib import Path
+from search.index import build
+build(Path("/data/Wiki/pages.db"), Path("/data/Wiki/search.db"))'
+answer="$(ask)"
 check "the assistant gives an answer from start to end" '[[ $answer == *"\"answer\""* ]] || { echo "$answer"; docker logs "$NAME" 2>&1 | tail -n 15; false; }'
 check "the check command of the assistant can start" 'docker exec "$NAME" sh -c "grep -q assistant.check /usr/local/bin/assistant-check && command -v setpriv" >/dev/null'
 

@@ -5,10 +5,11 @@ from __future__ import annotations
 import re
 from typing import Any, Callable
 
+from .bosses import difficulty
 from .player import Player, amount
 from .prices import Prices
 
-KINDS = {"any": r"", "combat": r"Combat", "skilling": r"Skilling|Processing|Collecting|Cooking|Hunter|Farming|Minigame"}
+KINDS = {"any": r"", "combat": r"Combat", "combat for beginners": r"Combat", "skilling": r"Skilling|Processing|Collecting|Cooking|Hunter|Farming|Minigame"}
 SHOWN = 12
 FAR = 10  # so many levels below the recommended level is too early for this method
 
@@ -45,7 +46,7 @@ def _fit(method: dict[str, Any], player: Player) -> tuple[bool, list[str]]:
         if quest and quest.get("state") != "FINISHED":
             if not soft and quest.get("state") != "IN_PROGRESS":
                 return False, []
-            notes.append(f"look at the quest {quest['name']}: the player did not finish it")
+            notes.append(f"needs the quest {quest['name']}: the player did not finish it")
     return True, notes
 
 
@@ -59,6 +60,9 @@ def money_makers(methods: list[dict[str, Any]], player: Player | None, prices: P
         combat = method["kind"].startswith("Combat")
         if not re.match(KINDS[kind], method["kind"]) or (method["unclear_uses"] and not combat):
             continue  # Without the price of a supply, the profit would look much too good.
+        hard = difficulty(method["title"], method["kind"]) if combat else ""
+        if kind == "combat for beginners" and (hard != "good for a beginner" or method["wild"]):
+            continue
         fits, notes = _fit(method, player) if player else (True, [])
         if not fits:
             continue
@@ -73,6 +77,8 @@ def money_makers(methods: list[dict[str, Any]], player: Player | None, prices: P
             notes.append(f"needs {weapon.group(1)}, the player does not have it")
         if method["wild"]:
             notes.append("in the Wilderness: other players can kill you there")
+        if hard:
+            notes.insert(0, hard)
         found.append((gain - cost, method, notes))
     if not found:
         return "No method found. Possibly the price log has no prices yet.", {}
@@ -89,7 +95,7 @@ def money_makers(methods: list[dict[str, Any]], player: Player | None, prices: P
                      + (f" ({'; '.join(notes)})" if notes else "") + f". Page: {method['title']}")
         if len(lines) == SHOWN:
             break
-    head = "Methods for the levels and quests of this player, best profit first. The numbers are for a player who does it well, so a beginner makes less. Loot of bosses depends on luck. The gear and the buy limits are not checked:"
+    head = "Methods for the levels and quests of this player, best profit first. The numbers are for a player who does it well, so a beginner makes less. Loot of bosses depends on luck. The levels and quests are checked already, the gear and the buy limits are not. \"recommended\" levels are higher than the levels of the player:"
     if player and player.alone:
         head = "This player cannot sell on the Grand Exchange, so these profits are NOT real for him. They only show which items have a value. See the ironman guide below:"
         lines = lines[:4]

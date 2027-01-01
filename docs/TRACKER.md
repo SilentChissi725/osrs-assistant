@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M3, text answers. Small parts of M1 and M2 are open
-- **State:** `/ask` is built: the LLM plans its own lookups, reads, looks again and answers. All tests pass with a scripted model. No real model used it yet, because our workspace cannot download one
-- **Next step:** owner merges `ask`, updates the container and runs `assistant-check`. Read each answer, correct the prompts, then the model test with 40 questions. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
+- **State:** first real run of `/ask` on the server: the planning works, but the answers had errors (issue 11). Corrected: quest check, item effects, prayers, boss difficulty, shorter plans, answer shown while it is written. Waits for the second run
+- **Next step:** owner merges `quests`, updates the container and runs `assistant-check` again. Read each answer. Then the model test with 40 questions, many of them about quests (the owner uses the bot mostly for quests). Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -85,7 +85,10 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Player card
 - [x] Lookups: wiki, page, gear, items, progress, kills, money makers, prices
 - [x] The LLM plans, looks up, looks again, answers (built, not tested with a real model)
-- [ ] `assistant-check` on the server. Correct the prompts
+- [x] `assistant-check` on the server, first run
+- [x] Quest check, next quests, item effects, prayers, boss difficulty
+- [x] Conversation: 30 minutes, or as long as the player is in a voice channel
+- [ ] `assistant-check`, second run
 - [ ] `/note`
 - [x] `/ask` with hidden reply and `/forget`
 - [x] Conversation memory
@@ -136,6 +139,8 @@ States: open, fixed, watching.
 | 8 | The build of `main` fails at "Try the image", but the same code passed before | `tests/test_image.sh` | 1 | Our error. `docker logs` with `grep -q` and `pipefail`: the first match closes the pipe, docker fails, and the test says "absent". A check with `!` could pass although the bad text was there | | Read the full log first, then search. Shown with a false docker | watching |
 | 9 | `[wiki] The check stopped: the wiki refused the question (params)` after all pages were downloaded | Wiki copy | 1 | Our error. MediaWiki does not permit `generator=allpages` together with `redirects`. Our false wiki accepted it | | Use the lists `allpages` and `allredirects`, checked in the source of MediaWiki. The false wiki now refuses the old request too. The log shows the reason that the wiki gives | fixed. Second check on the server is complete |
 | 10 | `/wiki search` finds nothing useful for "whats the best setup for vorkatn, non-melee" | Wiki search | 1 | Our error. One typing error made the name unknown, "whats" matched a page name, and "melee" was searched although the player did not want it. All test questions had correct names | | Correct the spelling with the list of all names, know short forms, remove unwanted words. The question is now in the test. The larger fix is the new design: the LLM writes the search query | watching |
+| 11 | `/ask` gives wrong advice although the lookups were good: Piety for a ranged setup, no antifire for Vorkath, Corporeal Beast for a beginner, recommended levels of the wiki told as the levels of the player, requirements of a finished quest | `assistant-check` | 1 | The results did not have the facts (prayers, effects, potions, difficulty), so the model used its memory. And the word check said 11 of 12, thus it was too weak | | Code gives these facts now. The prompt separates "the player has" from "the wiki recommends". The check also has patterns for mistakes | watching |
+| 12 | `assistant-check` stops with `no such table: spelling` directly after an update | Search file | 1 | Our error. The new program read the search file of the old version. The wiki program needs about a minute to make it again. `/ask` had the same problem | | `Box.fresh()` compares the format. `/ask` says "try again soon", the check waits. Test: `test_an_old_search_file_gives_a_clear_message` | fixed |
 
 ## Session notes
 
@@ -175,6 +180,8 @@ States: open, fixed, watching.
 | 2026-12-31 | Search with names and words, without an AI model | It passes the test, needs no GPU memory and takes 60 ms |
 | 2027-01-01 | The LLM plans its own lookups (section 8 of `PLAN.md`). No "search, then answer from the text parts", no vector search | Owner: the assistant must act like a normal LLM and first find out what the question means. Questions of players are too vague for a search with the question itself |
 | 2027-01-01 | The plan is JSON in a form that the model server forces, not the tool format of the model | It works the same with each model, so Qwen and Gemma can be compared, and a small model cannot write a damaged plan |
+| 2027-01-01 | Conversation memory: 30 minutes, and no end while the player is in a voice channel (at most 6 hours) | Owner's request, mostly for quests. Before: 15 minutes |
+| 2027-01-01 | Requirements of quests are compared in code, not by the LLM | The owner uses the bot mostly for quests, and B5: no number work in the LLM. All 209 quests of the plugin have a wiki page with readable requirements |
 
 ## Measurements
 
@@ -192,6 +199,7 @@ States: open, fixed, watching.
 | 2026-12-31 | First wiki check | 37,040 pages, 5,840 new or changed since 2026-11-10, 35 new names, 10 deleted. `pages.db`: 52 MB | |
 | 2026-12-31 | Wiki search, real pages | Correct page in the top 5: 42 of 42 and 59 of 60. Answer in the text: 45 of 45. The text has 11,000 characters on average, 20,000 at most | 38 of 42 |
 | 2027-01-01 | Search with one random typing error in the name | Fights: 117 of 121. Items and other pages: 292 of 300 | |
+| 2027-01-01 | `/ask`, first run with Gemma on the server, 12 questions | Mean 17.3 s, slowest 48.0 s. 11 of 12 passed the word check, but 4 answers had errors when read | 15 s |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |

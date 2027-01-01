@@ -14,7 +14,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from .index import key
+from .index import FORMAT, key
 
 
 class Hit(NamedTuple):
@@ -297,8 +297,12 @@ class Search:
 
     def gear(self, name: str) -> dict[str, Any] | None:
         page = self.page_of(name)
-        row = self.db.execute("SELECT slot, needs, bonuses FROM gear WHERE page = ?", (page,)).fetchone() if page else None
-        return {"slot": row[0], "needs": json.loads(row[1]), **json.loads(row[2])} if row else None
+        row = self.db.execute("SELECT slot, needs, bonuses, effect FROM gear WHERE page = ?", (page,)).fetchone() if page else None
+        return {"slot": row[0], "needs": json.loads(row[1]), **json.loads(row[2]), "effect": row[3]} if row else None
+
+    def quests(self) -> dict[str, dict[str, Any]]:
+        """All quests with their requirements, see quests.py."""
+        return {name: {"page": self.pages[page][0], **json.loads(quest)} for page, name, quest in self.db.execute("SELECT page, name, quest FROM quests")}
 
     def methods(self) -> list[dict[str, Any]]:
         """The money making guides as numbers, see money.py."""
@@ -333,7 +337,7 @@ class Search:
 
 
 class Box:
-    """Gives the search, and opens it again after the wiki program made a new file."""
+    """Gives the search, and opens it again after the wiki program made a new file. None: there is no file for this version yet."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -346,6 +350,11 @@ class Box:
         except FileNotFoundError:
             return None
         if self.search is None or self.file != (state.st_ino, state.st_mtime_ns):
+            with sqlite3.connect(f"file:{self.path}?mode=ro", uri=True) as db:
+                made = db.execute("SELECT value FROM facts WHERE name = 'format'").fetchone()
+            db.close()
+            if not made or made[0] != str(FORMAT):
+                return None  # After an update of the bot, the wiki program makes a new file. This takes about a minute.
             old, self.search = self.search, Search(self.path)
             self.file = (state.st_ino, state.st_mtime_ns)
             if old:
