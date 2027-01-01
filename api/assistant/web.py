@@ -16,6 +16,7 @@ from .agent import Model, ask
 from .model import ModelProblem
 from .player import Player, age
 from .prices import Prices
+from .steps import Place
 from .tools import Tools
 
 MEMORY_SECONDS = 30 * 60
@@ -24,6 +25,8 @@ VOICE_SECONDS = 6 * 3600
 MEMORY_TURNS = 6
 MEMORY_TEXT = 8_000  # characters. The model also needs room for the wiki pages.
 MEMORY_PAGES = 5
+# The steps of a quest stay longer than the conversation: some crops need 40 minutes, and a quest can take some days.
+QUEST_SECONDS = 3 * 24 * 3600
 STREAM_SECONDS = 0.5
 MAX_QUESTION = 1000
 
@@ -73,6 +76,7 @@ class Assistant:
     def __init__(self, model: Model, wiki: Box, prices: Prices, accounts: Any, clock: Callable[[], float] = time.time) -> None:
         self.model, self.wiki, self.prices, self.accounts, self.clock = model, wiki, prices, accounts, clock
         self.memory: dict[str, Talk] = {}  # only in memory, never in a file
+        self.quests: dict[tuple[str, str], dict[str, Place]] = {}  # for each player and account
         self.turn = asyncio.Lock()  # The model works on one question at a time.
 
     def talk(self, discord: str, voice_since: float | None = None) -> Talk:
@@ -85,6 +89,7 @@ class Assistant:
 
     def forget(self, discord: str) -> None:
         self.memory.pop(discord, None)
+        self.quests = {who: places for who, places in self.quests.items() if who[0] != discord}
 
     async def answer(self, discord: str, question: str, voice_since: float | None = None) -> AsyncIterator[dict[str, Any]]:
         if self.turn.locked():
@@ -97,7 +102,10 @@ class Assistant:
                 raise ModelProblem("I am preparing my wiki search, for example after an update. This takes about a minute. Try again soon.")
             tools = Tools(wiki, player, self.prices, lambda: self.accounts.kills(discord))
             talk = self.talk(discord, voice_since)
-            async for event in ask(self.model, tools, player, question, talk.turns, talk.pages):
+            who = (discord, player.rsn if player else "")
+            tools.places = {name: p for name, p in self.quests.get(who, {}).items() if start - p.when < QUEST_SECONDS and not tools.quests.done(name)}
+            doing = max(tools.places, key=lambda name: tools.places[name].when, default="")
+            async for event in ask(self.model, tools, player, question, talk.turns, talk.pages, doing):
                 if "answer" in event:
                     event["seconds"] = round(self.clock() - start, 1)
                     turns = [*talk.turns, (question, event["answer"])][-MEMORY_TURNS:]
@@ -105,6 +113,9 @@ class Assistant:
                         turns.pop(0)
                     pages = list(dict.fromkeys([*tools.read, *talk.pages]))[:MEMORY_PAGES]
                     self.memory[discord] = Talk(self.clock(), turns, pages)
+                    for now in tools.given.values():
+                        now.when = self.clock()
+                    self.quests[who] = {**tools.places, **tools.given}
                 yield event
 
 

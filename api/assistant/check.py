@@ -32,6 +32,7 @@ TALKS = [
     [("what should i kill to make money, im kinda new to bossing", r"", r"(?i)corporeal|graardor|twisted bow")],
     [("can i start monkey madness 2", r"(?i)69", r"(?i)70 crafting.{0,30}(?:missing|too low)"), ("which of those items do i have already", r"(?i)pickaxe|hammer", ""), ("ok and which quest should i do first then", "", "")],
     [("how do i start enlightened journey", r"(?i)auguste", ""), ("ok i talked to him, whats the next step", "", r"(?i)all (?:the )?(?:necessary |required )?items")],
+    [("how do i start garden of tranquillity", r"(?i)ellamaria", ""), ("i talked to the wise old man, what now", r"(?i)range of colou?rs", ""), ("ive done the quiz what now?", r"(?i)lyra", r"(?i)range of colou?rs")],
     [("whats the first step of dragon slayer 2", r"(?i)finished|completed|done", r"(?i)need to reach")],
     [("im doing dragon quest 2, what items do i need to bring?", r"(?is)(?:finished|completed).*seal of passage", "")],
     [("what do i need for song of the elves", r"(?i)mourning", ""), ("how do i start the first quest i am missing", r"(?i)lathas", "")],
@@ -42,7 +43,7 @@ TALKS = [
     [("what is the grumblor sword drop rate", r"(?i)not|no |don't|couldn't", "")],
 ]
 # The invented player finished all quests, except these.
-NOT_FINISHED = ("Monkey Madness II", "Song of the Elves", "Mourning's End Part II", "Mourning's End Part I", "Regicide", "Roving Elves", "Enlightened Journey",
+NOT_FINISHED = ("Garden of Tranquillity", "Monkey Madness II", "Song of the Elves", "Mourning's End Part II", "Mourning's End Part I", "Regicide", "Roving Elves", "Enlightened Journey",
                 "The Eyes of Glouphrie", "Desert Treasure II - The Fallen Empire", "While Guthix Sleeps", "The Path of Glouphrie", "King's Ransom", "Making History",
                 "Sins of the Father", "A Kingdom Divided", "Secrets of the North", "The Garden of Death", "Swan Song", "Grim Tales", "Cold War", "Making Friends with My Arm")
 
@@ -103,13 +104,15 @@ async def main() -> int:
     for talk in talks:
         history: list[tuple[str, str]] = []
         pages: list[str] = []
+        places: dict = {}
         for question, must, wrong in talk:
             player = Player("Tester One", data, int(time.time()) - 600)
             tools = Tools(wiki, player, prices, kills)
+            tools.places = places
             print(f"\n=== {'(follow-up) ' if history else ''}{question}", flush=True)
             start, begun, total = time.time(), False, total + 1
             try:
-                async for event in ask(model, tools, player, question, history, pages):
+                async for event in ask(model, tools, player, question, history, pages, next(reversed(places), "")):
                     if "plan" in event:
                         calls = "; ".join(f"{c['tool']} {json.dumps({k: v for k, v in c.items() if k != 'tool'})}" for c in event["lookups"])
                         print(f"  [{time.time() - start:.1f} s] {event['plan']}\n           looks up: {calls or 'nothing more'}", flush=True)
@@ -124,6 +127,7 @@ async def main() -> int:
                         mark = "CHECK" if not ok else "READ THIS" if not must else "ok"
                         print(f"  [{times[-1]:.1f} s, first word after {first[-1]:.1f} s] {mark}: {text}\n           sources: {', '.join(s['title'] for s in event['sources'])}", flush=True)
                         history.append((question, text))
+                        places = {**places, **tools.given}
                         pages = list(dict.fromkeys([*tools.read, *pages]))[:5]
             except ModelProblem as error:
                 print(f"  PROBLEM: {error}")

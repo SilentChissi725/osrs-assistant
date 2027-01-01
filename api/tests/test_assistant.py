@@ -67,7 +67,7 @@ PAGES = {
 *[[Food]]
 |kills = *[[Kruk]] (level 207)
 }}""",
-    "Monkey Madness II/Quick guide": "{{Infobox Quest|name = x}}\n==Details==\n* Start at the tree\n==Walkthrough==\n===The tree===\n* Talk to Narnode.\n* Talk to [[Garkor]] with the lemon."
+    "Monkey Madness II/Quick guide": "{{Infobox Quest|name = x}}\n==Details==\n* Start at the tree\n==Walkthrough==\n===The tree===\n* Talk to Narnode. {{Chat option|1 Yes.}}\n* Talk to [[Garkor]] with the lemon. {{Chat option|1 Hello.|2 Yes, I do.|2 Bye.}}\n* Quiz answers:\n** Red\n** Blue"
                                      "\n===The lab===\nItems required: a marigold seed\n* Plant the marigolds.\n* Kill [[Kruk]].\n==Rewards==\n* 4 quest points",
     "Monkey Madness I": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Master|length = Long|requirements = * Completion of [[The Grand Tree]]}}",
     "The Grand Tree": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Experienced|length = Long}}",
@@ -236,24 +236,57 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(reply, "No, you need 69 Slayer first.")
 
     async def test_the_steps_of_a_quest_from_the_place_of_the_player(self):
-        async def steps(last, state="IN_PROGRESS"):
+        async def steps(last, state="IN_PROGRESS", places=None):
             data = {**PLAYER, "quests": {"entries": [{"name": "Monkey Madness II", "state": state}]}}
             tools = Tools(self.box.fresh(), Player("X", data, NOW - 7200, lambda: NOW), Prices(self.folder), no_kills)
-            return await tools.run({"tool": "quest_steps", "quest": "monkey madness 2", "last": last})
+            tools.places = places or {}
+            text = await tools.run({"tool": "quest_steps", "quest": "monkey madness 2", "last": last})
+            return text, {**tools.places, **tools.given}
 
-        first = await steps("", "NOT_STARTED")
-        self.assertIn("5 steps. From the start", first)
-        self.assertIn("[The tree]\n1. Talk to Narnode.\n2. Talk to Garkor with the lemon.\n[The lab]", first)
+        first, places = await steps("", "NOT_STARTED")
+        self.assertIn('[The tree]\n- Talk to Narnode. (talk options: "1 Yes.")\n- Talk to Garkor with the lemon. (talk options in this order: 1, 2, 2. The first one is "Hello.")\n'
+                      "- Quiz answers:\n  - Red\n  - Blue\nSections after this: The lab\n", first)
         self.assertNotIn("Start at the tree", first)
-        self.assertNotIn("quest points", first)
         self.assertRegex(first, r"does NOT have in his data: 30 Lemons; 500 Sharks.* 2 hours old")
-        unknown = await steps("")
+        quiz, _ = await steps("i talked to garkor", places=places)
+        self.assertIn("other steps:\n[The tree]\n- Quiz answers:\n  - Red", quiz)
+        for done in ("ive done the quiz what now?", "done", "ok what now", "i talked to garkor and did the quiz"):
+            text, after = await steps(done, places=places)
+            self.assertIn("other steps:\n[The lab]\n- Items required: a marigold seed\n- Plant the marigolds.", text, done)
+            self.assertNotIn("30 Lemons", text)
+        self.assertIn("That was the last step", (await steps("done", places=after))[0])
+        stuck, same = await steps("i cant find garkor", places=places)
+        self.assertIn("PROBLEM with this step, it is not done yet: [The tree] Talk to Garkor", stuck)
+        self.assertEqual(same, places)
+        # Without steps from before:
+        unknown, _ = await steps("")
         self.assertIn("ASK him what he did last", unknown)
         self.assertIn("The tree; The lab", unknown)
-        self.assertIn("did step 2: Talk to Garkor", await steps("i spoke with garkor and gave him the lemon"))
-        self.assertIn("did step 4: Plant the marigolds", await steps("i planted the marigolds"))
-        self.assertIn("that was the last step", await steps("kruk is dead"))
-        self.assertIn('No step fits "banana"', await steps("banana"))
+        self.assertIn("did this: Plant the marigolds", (await steps("i planted the marigolds"))[0])
+        self.assertIn('No step fits "banana"', (await steps("banana"))[0])
+
+    async def test_the_place_in_a_quest_stays_longer_than_the_conversation(self):
+        accounts = type("Fake", (), {"player": lambda _, d: self._player(d), "kills": lambda _, d: no_kills()})()
+        clock = [NOW]
+        look = [{"tool": "quest_steps", "quest": "Monkey Madness II", "last": ""}]
+        model = Script()
+        assistant = Assistant(model, self.box, Prices(self.folder), accounts, lambda: clock[0])
+
+        async def say(question):
+            # The model asks two times in one question: the player must still get the next part only.
+            model.plans = [look, [{"tool": "quest_steps", "quest": "monkey madness 2", "last": "done"}], []]
+            async for _ in assistant.answer("1", question):
+                pass
+            return json.dumps(model.last)
+
+        await say("how do i start mm2")
+        clock[0] += 5 * 3600
+        later = await say("what now")
+        self.assertNotIn("how do i start mm2", later)
+        self.assertIn("does this quest now, with your steps: Monkey Madness II", later)
+        self.assertIn("Plant the marigolds", later)
+        assistant.forget("1")
+        self.assertNotIn("does this quest now", await say("hello"))
 
     async def test_items_from_a_free_to_play_world(self):
         bank = {"loaded": True, "items": [check.item("Lemon (Members)", 20), check.item("Lemon", 10), check.item("Salve amulet(ei) (Members)"), check.item("Twisted bow (Members)")]}

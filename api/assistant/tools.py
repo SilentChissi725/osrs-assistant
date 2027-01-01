@@ -13,14 +13,14 @@ from .money import KINDS, money_makers
 from .player import STYLES, Player
 from .prices import Prices
 from .quests import Quests
-from .steps import next_steps
+from .steps import Place, next_steps, read_steps
 
 MAX_RESULT = 6500  # characters for one lookup
 
 # The model must see this text: the form of its plan forces the names, but the model does not see the form.
 GUIDE = """search_wiki {"query"}: search the OSRS Wiki. Write a short, clear query with the correct names of the game.
-quest_check {"quest"}: all requirements of one quest compared with this player: levels, earlier quests, items in the bank. Use it for each question about starting, needing or preparing a quest, also if the player asks again about its items.
-quest_steps {"quest", "last"}: the next steps of a quest, with the talk options. Use it for "what now" and "next step". "last" is what the player did last, in his words, or the last step that you gave him if he says that it is done. Empty if nobody said it.
+quest_check {"quest"}: all requirements of one quest compared with this player: levels, earlier quests, items in the bank. Use it for "can I do", "what do I need", and questions about the items. Not for "how do I start".
+quest_steps {"quest", "last"}: how to start a quest, and its next steps. Use it for "how do I start", "what now", "next step" and "I did ...". It knows which steps the player got before. "last" is what the player did last, in his own words. Empty if he only says "done" or "what now".
 next_quests {}: which quests this player can do now, and which are near.
 read_page {"page", "about"}: read one wiki page. Good pages: "<Boss>/Strategies" for gear and tactics, "<Item>" for stats and sources, "<Skill> training", "Money making guide". "about" says which part you need.
 my_gear {"style"}: the best melee, ranged or magic gear that this player has, for each slot, with special effects, prayers, potions and food. Use it for each question about gear or setups.
@@ -57,6 +57,8 @@ class Tools:
     def __init__(self, search: Search, player: Player | None, prices: Prices, kills: Callable[[], Awaitable[str]]) -> None:
         self.search, self.player, self.prices, self.kills = search, player, prices, kills
         self.quests = Quests(search.quests(), player, prices.exact)
+        self.places: dict[str, Place] = {}  # for each quest, the steps that the player got before this question
+        self.given: dict[str, Place] = {}  # the steps that he gets now. Two lookups in one question must not go two parts further.
         self.pages: dict[str, str] = {}  # title and link of the pages that the model saw, for the sources
         self.read: list[str] = []  # the pages that it opened itself
 
@@ -142,8 +144,15 @@ class Tools:
         if not found:
             return self._read(page, last or "walkthrough")
         self._opened(found["title"], found["link"])
-        text = next_steps(name, found["parts"], self.quests.state(name) if self.player else None, last)
-        return f"{text}\n{self.quests.missing(name)}"
+        steps = read_steps(found["parts"])
+        if not steps:
+            return self._read(page, last or "walkthrough")
+        before = self.places.get(name)
+        text, now = next_steps(name, steps, self.quests.state(name) if self.player else None, last, before)
+        if now:
+            self.given[name] = now
+        # The items are only interesting at the start. Later the player has used some of them.
+        return text if before or last.strip() else f"{text}\n{self.quests.missing(name)}"
 
     def _read(self, page: str, about: str) -> str:
         quest, _, guide = page.partition("/")
