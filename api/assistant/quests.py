@@ -107,6 +107,12 @@ class Quests:
                     break
         return total
 
+    def absent(self, name: str) -> list[str]:
+        """The names of the items that the player does not have, for the steps that need them."""
+        if not self.own:
+            return []
+        return [item["names"][0] for item in self.known[name]["items"] if item["exact"] and not item["later"] and self._count(item["names"], True) < item["count"]]
+
     def missing(self, name: str) -> str:
         """Short, for the steps. The player can also have these items in a place that the plugin does not see."""
         if not self.own or self.state(name) == "FINISHED":

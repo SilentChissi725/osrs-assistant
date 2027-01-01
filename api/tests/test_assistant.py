@@ -68,7 +68,7 @@ PAGES = {
 |kills = *[[Kruk]] (level 207)
 }}""",
     "Monkey Madness II/Quick guide": "{{Infobox Quest|name = x}}\n==Details==\n* Start at the tree\n==Walkthrough==\n===The tree===\n* Talk to Narnode. {{Chat option|1 Yes.}}\n* Talk to [[Garkor]] with the lemon. {{Chat option|1 Hello.|2 Yes, I do.|2 Bye.}}\n* Quiz answers:\n** Red\n** Blue"
-                                     "\n===The lab===\nItems required: a marigold seed\n* Plant the marigolds.\n* Kill [[Kruk]].\n==Rewards==\n* 4 quest points",
+                                     "\n===The lab===\nItems required: a [[lemon]]\n* Plant the marigolds (takes 20 minutes).\n* Kill [[Kruk]].\n* Take the old key.\n===The tower===\n* Climb up the old tower.\n==Rewards==\n* 4 quest points",
     "Monkey Madness I": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Master|length = Long|requirements = * Completion of [[The Grand Tree]]}}",
     "The Grand Tree": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Experienced|length = Long}}",
     "Recipe for Disaster/Freeing Evil Dave": "{{Infobox Quest|name = x}}\n{{Quest details|start = Talk.|difficulty = Special|length = Short|requirements = {{SCP|Cooking|25}} {{Boostable|yes}}}}",
@@ -245,23 +245,29 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
 
         first, places = await steps("", "NOT_STARTED")
         self.assertIn('[The tree]\n- Talk to Narnode. (talk options: "1 Yes.")\n- Talk to Garkor with the lemon. (talk options in this order: 1, 2, 2. The first one is "Hello.")\n'
-                      "- Quiz answers:\n  - Red\n  - Blue\nSections after this: The lab\n", first)
+                      "- Quiz answers:\n  - Red\n  - Blue\nSections after this: The lab; The tower\n", first)
         self.assertNotIn("Start at the tree", first)
         self.assertRegex(first, r"does NOT have in his data: 30 Lemons; 500 Sharks.* 2 hours old")
         quiz, _ = await steps("i talked to garkor", places=places)
         self.assertIn("other steps:\n[The tree]\n- Quiz answers:\n  - Red", quiz)
         for done in ("ive done the quiz what now?", "done", "ok what now", "i talked to garkor and did the quiz"):
             text, after = await steps(done, places=places)
-            self.assertIn("other steps:\n[The lab]\n- Items required: a marigold seed\n- Plant the marigolds.", text, done)
+            self.assertIn("other steps:\n[The lab]\n- BRING for this part: a lemon\n- Plant the marigolds (takes 20 minutes).", text, done)
+            self.assertIn("His data does not have: Lemon.", text)
+            self.assertIn("Something here takes 20 minutes", text)
             self.assertNotIn("30 Lemons", text)
-        self.assertIn("That was the last step", (await steps("done", places=after))[0])
+        wait, tower = await steps("what can i do while the marigolds grow", places=after)
+        self.assertIn("waits for this: Plant the marigolds", wait)
+        self.assertIn("[The tower]\n- Climb up the old tower.\n", wait)
+        self.assertIn('the rest of "The lab"', wait)
+        self.assertIn("That was the last step", (await steps("done", places=tower))[0])
         stuck, same = await steps("i cant find garkor", places=places)
         self.assertIn("PROBLEM with this step, it is not done yet: [The tree] Talk to Garkor", stuck)
         self.assertEqual(same, places)
         # Without steps from before:
         unknown, _ = await steps("")
         self.assertIn("ASK him what he did last", unknown)
-        self.assertIn("The tree; The lab", unknown)
+        self.assertIn("The tree; The lab; The tower", unknown)
         self.assertIn("did this: Plant the marigolds", (await steps("i planted the marigolds"))[0])
         self.assertIn('No step fits "banana"', (await steps("banana"))[0])
 
