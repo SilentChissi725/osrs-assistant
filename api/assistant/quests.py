@@ -18,6 +18,11 @@ def _list(lines: list[str]) -> str:
     return "; ".join(line.rstrip(".;: ") for line in lines)
 
 
+def _start(quest: dict[str, Any]) -> str:
+    # The number of the floor is a picture on the wiki: "on the [floor] of Ardougne Castle".
+    return quest["start"].replace(" on the of ", " in ")
+
+
 class Quests:
     def __init__(self, known: dict[str, dict[str, Any]], player: Player | None) -> None:
         self.known = known
@@ -81,7 +86,7 @@ class Quests:
             (have if any(name in item for name in names if len(name) > 2 for item in own) else rest).append(text[:110])
         if not own:
             return f"Items: {'; '.join(rest)}"
-        return f"Items that the player has (by name): {'; '.join(have) or 'none'}\nItems NOT found in the bank or inventory: {'; '.join(rest) or 'none'}"
+        return f"Items for the quest that the player HAS: {'; '.join(have) or 'none'}\nItems for the quest that he must still GET (not in his bank or inventory): {'; '.join(rest) or 'none'}"
 
     def check(self, text: str) -> tuple[str, str | None]:
         """The answer, and the wiki page."""
@@ -89,14 +94,13 @@ class Quests:
         if not name:
             return f'There is no quest "{text}". Use search_wiki to find its correct name.', None
         quest = self.known[name]
-        lines = [f"Quest: {name}. {quest['difficulty']}, length {quest['length'].lower() or 'unknown'}. Start: {quest['start']}"]
+        lines = [f"Quest: {name}. {quest['difficulty']}, length {quest['length'].lower() or 'unknown'}. Start: {_start(quest)}"]
         state = self.state(name) if self.player else None
         if self.player:
             lines.append(f"State for this player: {STATES.get(state or '', 'unknown')}.")
         if state == "FINISHED":
-            lines.append("The player finished this quest. He does not need its requirements.")
-            return "\n".join(lines), quest["page"]
-        if self.player and self.levels:
+            lines.append("The player finished this quest, so he has the levels and the earlier quests. If he says that he is doing it now, he possibly plays a different account: say this, and then answer his question.")
+        elif self.player and self.levels:
             short, before = self.short(name), self.before(name) if self.states else []
             fine = [f"{level} {skill}" for skill, (level, _, _) in quest["levels"].items() if self.levels.get(skill, 0) >= level and skill != "Quest"]
             lines.append("Levels that are too LOW: " + ("; ".join(short) or "none, all levels are high enough") + ".")
@@ -111,10 +115,12 @@ class Quests:
                 lines.append("RESULT: the player can do this quest now, if the other requirements below are met.")
             else:
                 lines.append("RESULT: the player can NOT finish this quest yet.")
+            if before:
+                lines.append(f"First quest to do: {before[0]}. Start: {_start(self.known[before[0]])}")
         else:
             lines.append("Levels: " + (", ".join(f"{level} {'quest points' if skill == 'Quest' else skill}" for skill, (level, _, _) in quest["levels"].items()) or "none") + ".")
             lines.append("Earlier quests: " + ("; ".join(quest["quests"]) or "none") + ".")
-        if quest["other"]:
+        if quest["other"] and state != "FINISHED":
             lines.append("Other requirements, not checked: " + _list(quest["other"]) + ".")
         if quest["items"]:
             lines.append(self._items(quest["items"]))

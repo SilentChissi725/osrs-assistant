@@ -8,6 +8,7 @@ from typing import Any, Awaitable, Callable
 from search.query import Search
 from search.quests import label
 
+from .marks import mark
 from .money import KINDS, money_makers
 from .player import STYLES, Player
 from .prices import Prices
@@ -17,7 +18,7 @@ MAX_RESULT = 6500  # characters for one lookup
 
 # The model must see this text: the form of its plan forces the names, but the model does not see the form.
 GUIDE = """search_wiki {"query"}: search the OSRS Wiki. Write a short, clear query with the correct names of the game.
-quest_check {"quest"}: all requirements of one quest compared with this player: levels, earlier quests, items in the bank. Use it for each question about starting, needing or preparing a quest.
+quest_check {"quest"}: all requirements of one quest compared with this player: levels, earlier quests, items in the bank. Use it for each question about starting, needing or preparing a quest, also if the player asks again about its items.
 next_quests {}: which quests this player can do now, and which are near.
 read_page {"page", "about"}: read one wiki page. Good pages: "<Boss>/Strategies" for gear and tactics, "<Quest>/Quick guide" for the steps of a quest, "<Item>" for stats and sources, "<Skill> training", "Money making guide". "about" says which part you need.
 my_gear {"style"}: the best melee, ranged or magic gear that this player has, for each slot, with special effects, prayers, potions and food. Use it for each question about gear or setups.
@@ -52,6 +53,7 @@ FORMS = [
 class Tools:
     def __init__(self, search: Search, player: Player | None, prices: Prices, kills: Callable[[], Awaitable[str]]) -> None:
         self.search, self.player, self.prices, self.kills = search, player, prices, kills
+        self.quests = Quests(search.quests(), player)
         self.pages: dict[str, str] = {}  # title and link of the pages that the model saw, for the sources
         self.read: list[str] = []  # the pages that it opened itself
 
@@ -77,16 +79,16 @@ class Tools:
         if tool.startswith("my_") and not self.player:
             return "No account of the player is linked. General advice only. The player can link one with /register."
         if tool == "quest_check":
-            text, page = Quests(self.search.quests(), self.player).check(label(re.sub(r"(?i)/(quick|full) guide$", "", self._title(call["quest"]) or call["quest"])))
+            text, page = self.quests.check(label(re.sub(r"(?i)/(quick|full) guide$", "", self._title(call["quest"]) or call["quest"])))
             if page:
                 self._opened(page, "https://oldschool.runescape.wiki/w/" + page.replace(" ", "_").replace("?", "%3F"))
             return text
         if tool == "next_quests":
-            return Quests(self.search.quests(), self.player).next()
+            return self.quests.next()
         if tool == "search_wiki":
-            return self._search(call["query"])
+            return mark(self._search(call["query"]), self.player, self.quests)
         if tool == "read_page":
-            return self._read(call["page"], call["about"])
+            return mark(self._read(call["page"], call["about"]), self.player, self.quests)
         if tool == "my_gear":
             return self.player.gear(call["style"], self.search.gear)
         if tool == "my_items":
