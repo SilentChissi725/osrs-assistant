@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M3, text answers. Small parts of M1 and M2 are open
-- **State:** first real run of `/ask` on the server: the planning works, but the answers had errors (issue 11). Corrected: quest check, item effects, prayers, boss difficulty, shorter plans, answer shown while it is written. Waits for the second run
-- **Next step:** owner merges `quests`, updates the container and runs `assistant-check` again. Read each answer. Then the model test with 40 questions, many of them about quests (the owner uses the bot mostly for quests). Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
+- **State:** second real run of `/ask`: 12 s mean, first word after 7 s. Quest answers are good. Remaining errors (issue 13) are corrected and wait for the third run
+- **Next step:** owner merges `facts`, updates the container, and uses `/ask` for real quests for some days. Collect wrong answers. Then the model test with 40 questions, many of them about quests. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC. Do not ask the owner for a different voice test before M4
 
 ## Session rules
 
@@ -88,7 +88,9 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] `assistant-check` on the server, first run
 - [x] Quest check, next quests, item effects, prayers, boss difficulty
 - [x] Conversation: 30 minutes, or as long as the player is in a voice channel
-- [ ] `assistant-check`, second run
+- [x] `assistant-check`, second run
+- [x] Marks in the wiki text for levels and quests that the player does not have
+- [ ] `assistant-check`, third run
 - [ ] `/note`
 - [x] `/ask` with hidden reply and `/forget`
 - [x] Conversation memory
@@ -141,6 +143,7 @@ States: open, fixed, watching.
 | 10 | `/wiki search` finds nothing useful for "whats the best setup for vorkatn, non-melee" | Wiki search | 1 | Our error. One typing error made the name unknown, "whats" matched a page name, and "melee" was searched although the player did not want it. All test questions had correct names | | Correct the spelling with the list of all names, know short forms, remove unwanted words. The question is now in the test. The larger fix is the new design: the LLM writes the search query | watching |
 | 11 | `/ask` gives wrong advice although the lookups were good: Piety for a ranged setup, no antifire for Vorkath, Corporeal Beast for a beginner, recommended levels of the wiki told as the levels of the player, requirements of a finished quest | `assistant-check` | 1 | The results did not have the facts (prayers, effects, potions, difficulty), so the model used its memory. And the word check said 11 of 12, thus it was too weak | | Code gives these facts now. The prompt separates "the player has" from "the wiki recommends". The check also has patterns for mistakes | watching |
 | 12 | `assistant-check` stops with `no such table: spelling` directly after an update | Search file | 1 | Our error. The new program read the search file of the old version. The wiki program needs about a minute to make it again. `/ask` had the same problem | | `Box.fresh()` compares the format. `/ask` says "try again soon", the check waits. Test: `test_an_old_search_file_gives_a_clear_message` | fixed |
+| 13 | `/ask` says that the player has 84 Magic and finished A Kingdom Divided. Both are wrong, the wiki page only asks for them. Also: fire cape for a ranged setup, a Twisted bow as advice for a beginner, items of a quest not divided into "has" and "missing" | `assistant-check` and a real question of the owner | 1 | The small model mixes what a page needs with what the player has | | `marks.py` writes the difference into the wiki text. The gear list says USE. Money methods with a weapon that the player does not have are removed. `quest_check` always gives two item lists | watching |
 
 ## Session notes
 
@@ -200,6 +203,7 @@ States: open, fixed, watching.
 | 2026-12-31 | Wiki search, real pages | Correct page in the top 5: 42 of 42 and 59 of 60. Answer in the text: 45 of 45. The text has 11,000 characters on average, 20,000 at most | 38 of 42 |
 | 2027-01-01 | Search with one random typing error in the name | Fights: 117 of 121. Items and other pages: 292 of 300 | |
 | 2027-01-01 | `/ask`, first run with Gemma on the server, 12 questions | Mean 17.3 s, slowest 48.0 s. 11 of 12 passed the word check, but 4 answers had errors when read | 15 s |
+| 2027-01-01 | `/ask`, second run with Gemma on the server, 17 questions | Mean 12.0 s, first word after 6.8 s, slowest 19.3 s. 16 of 17 passed the word check. Read: about 5 answers with a wrong detail | 15 s |
 | | `/ask` time | | 15 s |
 | | First spoken word | | 5 s |
 | | Wake phrase success | | 18 of 20 |

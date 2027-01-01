@@ -25,17 +25,18 @@ from .tools import Tools
 # Questions of one conversation. For each: a pattern that a good answer has, and a pattern that is a mistake.
 # "" = a person must read it.
 TALKS = [
-    [("whats the best setup for vorkatn, non-melee", r"(?i)crossbow", r"(?i)piety"), ("and what potions do i bring", r"(?i)antifire", "")],
+    [("whats the best setup for vorkatn, non-melee", r"(?i)accumulator", r"(?i)piety|fire cape"), ("and what potions do i bring", r"(?i)antifire", "")],
     [("how many hitpoints does vorkath have", r"750", "")],
     [("can i wear a bcp", r"(?i)\byes\b|\bcan\b", r"(?i)\bmember")],
     [("where do i get a fire cape", r"(?i)jad|fight cave", "")],
-    [("what should i kill to make money, im kinda new to bossing", r"", r"(?i)corporeal|graardor")],
-    [("can i start monkey madness 2", r"(?i)69", r"(?i)70 crafting.{0,30}(?:missing|too low)"), ("which of those items do i have already", "", ""), ("ok and which quest should i do first then", "", "")],
+    [("what should i kill to make money, im kinda new to bossing", r"", r"(?i)corporeal|graardor|twisted bow")],
+    [("can i start monkey madness 2", r"(?i)69", r"(?i)70 crafting.{0,30}(?:missing|too low)"), ("which of those items do i have already", r"(?i)pickaxe|hammer", ""), ("ok and which quest should i do first then", "", "")],
     [("whats the first step of dragon slayer 2", r"(?i)finished|completed|done", r"(?i)need to reach")],
-    [("what do i need for song of the elves", r"(?i)mourning", ""), ("how do i start the first quest i am missing", "", "")],
+    [("im doing dragon quest 2, what items do i need to bring?", r"(?is)(?:finished|completed).*\n- ", "")],
+    [("what do i need for song of the elves", r"(?i)mourning", ""), ("how do i start the first quest i am missing", r"(?i)lathas", "")],
     [("what quests can i do right now", "", "")],
-    [("how much is a dragon warhammer and can i afford it", r"(?i)no|not|can't|short|more", "")],
-    [("how do i train prayer cheaply", r"(?i)altar|bones|ashes", "")],
+    [("how much is a dragon warhammer and can i afford it", r"(?i)no|not|can't|short|more|sell", "")],
+    [("how do i train prayer cheaply", r"(?i)altar|bones|ashes", r"(?i)already (?:have|completed|finished).{0,60}(?:84|kingdom divided)")],
     [("hi, who are you?", r"(?i)wise old man", "")],
     [("what is the grumblor sword drop rate", r"(?i)not|no |don't|couldn't", "")],
 ]

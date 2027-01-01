@@ -74,7 +74,7 @@ def money_makers(methods: list[dict[str, Any]], player: Player | None, prices: P
             notes.insert(0, f"supplies cost {amount(cost)}" + (", more than the player has" if player and cost > coins else ""))
         weapon = re.search(r"\((.+)\)$", method["title"])
         if player and weapon and weapon.group(1).lower() not in own and stats(weapon.group(1)):
-            notes.append(f"needs {weapon.group(1)}, the player does not have it")
+            continue  # "Killing the Giant Mole (Twisted bow)": a different method without it is better advice.
         if method["wild"]:
             notes.append("in the Wilderness: other players can kill you there")
         if hard:

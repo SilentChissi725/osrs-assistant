@@ -163,10 +163,14 @@ class Player:
         for slot, found in slots.items():
             useful = [entry for entry in found if entry[0] > -400 or "CANNOT WEAR" in entry[1]]
             slots[slot] = useful or sorted(found, reverse=True)[:1]
-        lines = [f"{slot}: " + "; ".join(text for _, text in sorted(slots[slot], reverse=True)[:each]) for slot in SLOTS if slot in slots]
+        lines = []
+        for slot in (s for s in SLOTS if s in slots):
+            best, *others = [text for _, text in sorted(slots[slot], reverse=True)[:each]]
+            word = "nothing to wear yet" if "CANNOT WEAR" in best else "USE"
+            lines.append(f"{slot}: {word} {best}" + (f". Other: {'; '.join(others)}" if others else ""))
         if not lines:
             return f"The player has no {style} gear, or the bank is not known."
-        return "\n".join([f"Best {style} gear that the player HAS, for each slot. He has nothing better:", *lines, self.prayer(style), self.supplies()])
+        return "\n".join([f"The {style} gear that the player HAS, for each slot. USE = his best item for {style}:", *lines, self.prayer(style), self.supplies()])
 
     def prayer(self, style: str) -> str:
         levels = self.levels()

@@ -14,6 +14,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from assistant.agent import ask
 from assistant.bosses import difficulty
 from assistant import check
+from assistant.marks import mark
 from assistant.model import LlamaServer, ModelProblem
 from assistant.player import Player
 from assistant.prices import Prices
@@ -136,7 +137,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("vorkatn setup, non-melee", first)
         self.assertIn("Ranged 85", first)
         self.assertIn("ruby bolts", results)
-        self.assertIn("weapon: Dragon crossbow (ranged +94)", results)
+        self.assertIn("weapon: USE Dragon crossbow (ranged +94)", results)
         self.assertIn({"text": "Use"}, events)
         roles = [m["role"] for m in model.last]
         self.assertEqual(roles, ["system"] + ["user", "assistant"] * (len(roles) // 2 - 1) + ["user"])
@@ -173,7 +174,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("twisted bow: the player does not have it", await run({"tool": "my_items", "names": "bcp, sharks, twisted bow"}))
         self.assertIn("Ranger boots x1 (32.0m)", await run({"tool": "my_items", "names": ""}))
         gear = await run({"tool": "my_gear", "style": "ranged"})
-        self.assertIn("body: Black d'hide body (ranged +30)", gear)
+        self.assertIn("body: USE Black d'hide body (ranged +30)", gear)
         self.assertNotIn("Bandos chestplate (only", gear)
         self.assertIn("EFFECT: The Salve amulet(ei) gives a 20% increase in accuracy and damage against undead monsters.", gear)
         self.assertRegex(gear, r"Prayers for ranged, best first: Deadeye \(only .*; Eagle Eye\. ")
@@ -189,9 +190,10 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("high enough: 70 Crafting, 15 Agility.", text)
         self.assertIn("NOT finished, in this order: Monkey Madness I; Recipe for Disaster - Evil Dave.", text)
         self.assertIn("not checked: 99 Magic or a light source; 100 Kudos.", text)
-        self.assertIn("player has (by name): A pickaxe (any)\n", text)
-        self.assertIn("NOT found in the bank or inventory: Lemon", text)
+        self.assertIn("that the player HAS: A pickaxe (any)\n", text)
+        self.assertIn("(not in his bank or inventory): Lemon", text)
         self.assertIn("can NOT finish", text)
+        self.assertIn("First quest to do: Monkey Madness I. Start: Talk.", text)
         self.assertEqual(self.tools.read, ["Monkey Madness II"])
         self.assertIn("State for this player: finished", await self.tools.run({"tool": "quest_check", "quest": "The Grand Tree"}))
         self.assertIn("no quest", await self.tools.run({"tool": "quest_check", "quest": "the grumblor war"}))
@@ -200,6 +202,27 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("finish now: Monkey Madness I (Master, long)", ready)
         nobody = Tools(self.box.fresh(), None, Prices(self.folder), no_kills)
         self.assertIn("Levels: 69 Slayer", await nobody.run({"tool": "quest_check", "quest": "Monkey Madness II"}))
+
+    async def test_a_finished_quest_still_shows_its_items(self):
+        done = {**PLAYER, "quests": {"entries": [{"name": "Monkey Madness II", "state": "FINISHED"}]}}
+        text = await Tools(self.box.fresh(), Player("X", done, NOW, lambda: NOW), Prices(self.folder), no_kills).run({"tool": "quest_check", "quest": "mm2 monkey madness 2"[4:]})
+        self.assertIn("State for this player: finished", text)
+        self.assertIn("different account", text)
+        self.assertIn("must still GET (not in his bank or inventory): Lemon", text)
+        self.assertNotIn("too LOW", text)
+
+    async def test_marks_show_what_the_player_does_not_have(self):
+        def marked(text):
+            return mark(text, self.player, self.tools.quests)
+
+        self.assertEqual(marked("With 84 Magic and 70 Prayer"), "With 84 Magic [TOO HIGH: the player has 80] and 70 Prayer")
+        self.assertEqual(marked("needs Magic level of 84."), "needs Magic level of 84 [TOO HIGH: the player has 80].")
+        self.assertEqual(marked("Complete Monkey Madness II."), "Complete Monkey Madness II [quest NOT finished by the player].")
+        for same in ("+99 Magic", "99 Magic damage", "restores 99 Prayer points", "Dragon Slayer II", "1,599 Magic", "Magic 84%", "Slayer 1995"):
+            self.assertEqual(marked(same), same)
+        self.assertEqual(mark("99 Magic", None, None), "99 Magic")
+        page = await self.tools.run({"tool": "read_page", "page": "Monkey Madness II", "about": "requirements"})
+        self.assertIn("69 [TOO HIGH: the player has 62]", page)
 
     async def test_a_beginner_gets_no_group_bosses(self):
         self.tools.prices._load = lambda: True
