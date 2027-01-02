@@ -8,6 +8,7 @@ from typing import Any, Awaitable, Callable
 from search.query import Search
 from search.quests import label
 
+from .damage import weapons
 from .marks import mark
 from .money import KINDS, money_makers
 from .player import STYLES, Player
@@ -24,7 +25,8 @@ quest_steps {"quest", "last"}: how to start a quest, and its next steps. Use it 
 next_quests {}: which quests this player can do now, and which are near.
 read_page {"page", "about"}: read one wiki page. Good pages: "<Boss>/Strategies" for gear and tactics, "<Item>" for stats and sources, "<Skill> training", "Money making guide". "about" says which part you need.
 my_gear {"style"}: the best melee, ranged or magic gear that this player has, for each slot, with special effects, prayers, potions and food. Use it for each question about gear or setups.
-upgrades {"style"}: better melee, ranged or magic gear that this player can wear and buy with his money now. Use it for "what should I upgrade".
+upgrades {"style"}: better melee, ranged or magic armour and jewellery that this player can wear and buy with his money now. For "what should I upgrade", use it together with weapons.
+weapons {"style", "against", "names"}: which melee, ranged or magic weapon does the most damage for this player, what he can buy, and what to save for. "against" is the name of a boss or monster, or empty. "names": the weapons that the player named, or empty. Use it for each question about a weapon: which one, is X better than Y, what next.
 my_items {"names"}: how many of some items the player has. Example: "shark, prayer potion". Empty: the most valuable items.
 my_progress {"about", "words"}: diaries, combat achievements, slayer or the quest list of this player. "words" is a name, or empty for a list.
 my_kills {}: how often the player killed each boss. Use it to know if the player is a beginner at bosses.
@@ -47,6 +49,7 @@ FORMS = [
     _form("read_page", page=_text, about=_text),
     _form("my_gear", style={"enum": list(STYLES)}),
     _form("upgrades", style={"enum": list(STYLES)}),
+    _form("weapons", style={"enum": list(STYLES)}, against=_text, names=_text),
     _form("my_items", names=_text),
     _form("my_progress", about={"enum": ["quests", "diaries", "combat achievements", "slayer"]}, words=_text),
     _form("my_kills"),
@@ -76,6 +79,7 @@ class Tools:
             "read_page": lambda: f"Reading: {call['page']}",
             "my_gear": lambda: f"Looking at your {call['style']} gear",
             "upgrades": lambda: f"Looking for better {call['style']} gear for your money",
+            "weapons": lambda: f"Calculating the damage of {call['style']} weapons" + (f" against {call['against']}" if call["against"] else ""),
             "my_items": lambda: f"Looking in your bank: {call['names']}",
             "my_progress": lambda: f"Looking at your {call['about']}",
             "my_kills": lambda: "Looking at your boss kills",
@@ -85,7 +89,7 @@ class Tools:
 
     async def run(self, call: dict[str, Any]) -> str:
         tool = call["tool"]
-        if (tool.startswith("my_") or tool == "upgrades") and not self.player:
+        if (tool.startswith("my_") or tool in ("upgrades", "weapons")) and not self.player:
             return "No account of the player is linked. General advice only. The player can link one with /register."
         if tool == "quest_check":
             text, page = self.quests.check(label(re.sub(r"(?i)/(quick|full) guide$", "", self._title(call["quest"]) or call["quest"])))
@@ -102,6 +106,12 @@ class Tools:
             return self._facts(self._read(call["page"], call["about"]))
         if tool == "my_gear":
             return self.player.gear(call["style"], self.search.gear)
+        if tool == "weapons":
+            target = self.search.monster(call["against"]) if call["against"].strip() else None
+            text = weapons(call["style"], self.player, self.search.all_gear(), self.search.gear, self._weapon_price, target, self._named(call["names"]))
+            if call["against"].strip() and not target:
+                text = f'The defence of "{call["against"]}" is not known. General numbers:\n{text}'
+            return text + ("\nThis player is an ironman: he cannot buy these. Prices only show how rare they are." if self.player.alone else "")
         if tool == "upgrades":
             if self.player.alone:
                 return "This player is an ironman: he cannot buy gear. Use my_gear, and search_wiki for the ironman guide of the next upgrade."
@@ -122,6 +132,23 @@ class Tools:
         """The correct name for a nickname or an old name."""
         page = self.search.page_of(name)
         return self.search.pages[page][0] if page else None
+
+    def _named(self, names: str) -> list[tuple[str, dict[str, Any]]]:
+        found = []
+        for wish in [n.strip() for n in re.split(r"[,;/]| and | or | vs ", names) if n.strip()][:5]:
+            title = next(iter(self.search.meant(wish).values()), None) or self._title(wish)
+            numbers = self.search.gear(title) if title else None
+            if numbers and numbers["slot"] in ("weapon", "2h"):
+                found.append((title, numbers))
+        return found
+
+    def _weapon_price(self, name: str) -> tuple[int, int] | None:
+        """Many weapons are sold without charges, and then they have a different name."""
+        other = {"Trident of the Swamp": "Uncharged toxic trident", "Trident of the Seas": "Trident of the Seas (full)"}.get(name)
+        for title in filter(None, (name, other, *(f"{name} ({state})" for state in ("uncharged", "empty", "inactive")))):
+            if price := self.prices.exact(title):
+                return price
+        return None
 
     def meant(self, question: str) -> dict[str, str]:
         return self.search.meant(question)

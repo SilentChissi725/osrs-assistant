@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import time
@@ -11,10 +12,11 @@ from pathlib import Path
 
 from .clean import _args, sections
 from .gear import gear
+from .monster import monster
 from .money import _fields, method
 from .quests import is_quest, label, quest
 
-FORMAT = 7  # Change this number if the content of search.db changes. Then the next start builds it again.
+FORMAT = 8  # Change this number if the content of search.db changes. Then the next start builds it again.
 MAX_PART = 1600  # characters
 
 TABLES = """
@@ -23,6 +25,7 @@ CREATE TABLE pages (id INTEGER PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT N
 CREATE TABLE parts (id INTEGER PRIMARY KEY, page INTEGER NOT NULL, heading TEXT NOT NULL, text TEXT NOT NULL);
 CREATE TABLE names (name TEXT NOT NULL, page INTEGER NOT NULL, heading TEXT, own INTEGER NOT NULL);
 CREATE TABLE gear (page INTEGER PRIMARY KEY, slot TEXT NOT NULL, needs TEXT NOT NULL, bonuses TEXT NOT NULL, effect TEXT NOT NULL);
+CREATE TABLE monsters (page INTEGER PRIMARY KEY, stats TEXT NOT NULL);
 CREATE TABLE quests (page INTEGER PRIMARY KEY, name TEXT NOT NULL, quest TEXT NOT NULL);
 CREATE TABLE money (page INTEGER PRIMARY KEY, method TEXT NOT NULL);
 CREATE TABLE spelling (word TEXT PRIMARY KEY, weight REAL NOT NULL) WITHOUT ROWID;
@@ -137,7 +140,12 @@ def build(source: Path, target: Path) -> dict[str, float]:
         db.execute("INSERT INTO pages VALUES (?, ?, ?, ?)", (id, title, kind_of(title, code), links[title]))
         parts = [(part.heading, text) for part in sections(code, codes.get) for text in split(part.text)]
         if wearable := gear(code):
+            facts = json.loads(wearable[2])
+            facts["quests"] = [name for name in dict.fromkeys(label(n) for n in facts["quests"]) if name in labels]
+            wearable = (*wearable[:2], json.dumps(facts), wearable[3])
             db.execute("INSERT INTO gear VALUES (?, ?, ?, ?, ?)", (id, *wearable))
+        if stats := monster(code):
+            db.execute("INSERT INTO monsters VALUES (?, ?)", (id, stats))
         if title.startswith("Money making guide/") and (way := method(code)):
             db.execute("INSERT INTO money VALUES (?, ?)", (id, way))
         if title in quests and (needs := quest(code, labels, things)):

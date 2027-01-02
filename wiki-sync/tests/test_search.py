@@ -7,6 +7,7 @@ import zlib
 from pathlib import Path
 
 from search.clean import plain, sections
+from search.gear import _needs
 from search.index import build, key, split
 from search.money import number
 from search.query import Box, Search
@@ -176,6 +177,16 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(self.first("whats the best setup for grumblro, non-melee"), ("Grumblor/Strategies", "Equipment"))
         self.assertNotIn("Melee", [hit.title for hit in self.search.find("grumblor gear, no melee")])
         self.assertEqual(self.first("grumbel hammer")[0], "Grumble hammer")
+
+    def test_the_levels_of_gear(self) -> None:
+        for text, needs in (
+            ("requires [[Attack]] and [[Strength]] levels of 75 to wield.", {"Attack": 75, "Strength": 75}),
+            ("uses javelins, requiring level 65 in [[Ranged]] to wield.", {"Ranged": 65}),
+            ("is used for spells. It requires 64 [[Smithing]] to make.", {}),
+            ("is a hammer. To wield it, a player must have 70 [[Attack]] and [[Strength]].", {"Attack": 70, "Strength": 70}),
+            ("can only be wielded by players who have an [[Attack]] level of at least 60.", {"Attack": 60}),
+        ):
+            self.assertEqual(_needs(f"{{{{Infobox Item}}}}\nThe '''thing''' {text}\n==Stats==\n"), needs, text)
 
     def test_the_numbers_of_gear(self) -> None:
         gear = self.search.gear("GH")

@@ -14,7 +14,8 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from assistant.agent import ask, sources
 from assistant.bosses import difficulty
-from assistant import check, compare
+from assistant import check, compare, player_questions
+from assistant.damage import BOSS, EASY, damage, weapons
 from assistant.language import language
 from assistant.marks import mark
 from assistant.model import LlamaServer, ModelProblem
@@ -37,11 +38,14 @@ def gear(slot: str, text: str, **bonuses: int) -> str:
 
 
 PAGES = {
-    "Slimy demon": "{{Infobox Monster|name = Slimy demon|slaylvl = 85}}\nA demon.\n==Drops==\n{{DropsLine|name=Twisted bow|quantity=1|rarity=1/512|raritynotes={{NamedRef|{{x}}}}}}",
+    "Slimy demon": "{{Infobox Monster|name = Slimy demon|slaylvl = 85|hitpoints = 150|def1 = 60|dslash = 10}}\nA demon.\n==Drops==\n{{DropsLine|name=Twisted bow|quantity=1|rarity=1/512|raritynotes={{NamedRef|{{x}}}}}}",
     "Vorkath": "'''Vorkath''' is a dragon with 750 hitpoints.",
     "Vorkath/Strategies": "==Equipment==\nUse a crossbow with ruby bolts.\n==The fight==\nWalk from the acid. " + "Walk again. " * 900,
     "Dragon crossbow": gear("weapon", "The '''dragon crossbow''' requires 64 [[Ranged]] to wield.", arange=94),
-    "Twisted bow": gear("2h", "The '''twisted bow''' requires 90 [[Ranged]] to wield.", arange=70, rstr=20),
+    "Twisted bow": gear("2h", "The '''twisted bow''' requires 80 [[Ranged]] to wield.", arange=70, rstr=20, speed=5).replace("}}", "|combatstyle = Bow}}"),
+    "Abyssal whip": gear("weapon", "The '''whip''' requires 70 [[Attack]].", aslash=82, str=82, speed=4).replace("}}", "|combatstyle = Whip}}"),
+    "Steel whip": gear("weapon", "The '''whip''' requires 70 [[Attack]].", aslash=99, str=99, speed=4).replace("}}", "|combatstyle = Whip}}"),
+    "Ape sword": gear("weapon", "The '''sword''' can only be wielded by players who completed [[Monkey Madness I]].", aslash=120, str=120, speed=4).replace("}}", "|combatstyle = Slash Sword}}"),
     "Bandos chestplate": gear("body", "The '''Bandos chestplate''' requires 65 [[Defence]].", str=4, dstab=98, prayer=1),
     "Black d'hide body": gear("body", "The '''body''' requires 70 [[Ranged]] and 40 [[Defence]].", arange=30),
     "Monkey Madness II": """{{Infobox Quest|name = Monkey Madness II}}
@@ -356,6 +360,57 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Twisted bow", await self.tools.run({"tool": "upgrades", "style": "ranged"}))
         self.tools.player = Player("I", {**poor, "accountTypeName": "ironman"}, NOW, lambda: NOW)
         self.assertIn("cannot buy gear", await self.tools.run({"tool": "upgrades", "style": "melee"}))
+
+    def test_the_damage_of_a_weapon(self):
+        zero = dict.fromkeys(("astab", "aslash", "acrush", "amagic", "arange", "dstab", "dslash", "dcrush", "dmagic", "drange", "str", "rstr", "mdmg", "prayer"), 0) | {"needs": {}, "effect": ""}
+        whip = {**zero, "slot": "weapon", "aslash": 82, "str": 82, "speed": 4, "kind": "whip"}
+        nobody = Player("N", {"skills": {s: {"level": 99} for s in ("Attack", "Strength", "Ranged", "Magic")}}, NOW, lambda: NOW)
+        # By hand: max hit 25, roll 107 * 146 against 79 * 79, 0.8002 * 12.5 / 2.4 seconds.
+        self.assertAlmostEqual(damage("Abyssal whip", whip, "melee", nobody, {}, EASY, (1.0, 1.0))[0], 4.168, places=2)
+        lance = {**zero, "slot": "weapon", "astab": 85, "str": 70, "speed": 4, "kind": "spear"}
+        dragon = {**EASY, "kinds": ["dragon"]}
+        self.assertGreater(damage("Dragon hunter lance", lance, "melee", nobody, {}, dragon, (1.0, 1.0))[0], 1.2 * damage("Dragon hunter lance", lance, "melee", nobody, {}, EASY, (1.0, 1.0))[0])
+        bow = {**zero, "slot": "2h", "arange": 70, "rstr": 20, "speed": 5, "kind": "bow"}
+        mage = {**BOSS, "mage": 250}
+        self.assertGreater(damage("Twisted bow", bow, "ranged", nobody, {}, mage, (1.0, 1.0))[0], 2 * damage("Twisted bow", bow, "ranged", nobody, {}, {**BOSS, "mage": 50}, (1.0, 1.0))[0])
+        staff = {**zero, "slot": "2h", "amagic": 35, "speed": 5, "kind": "powered staff"}
+        self.assertEqual(damage("Tumeken's shadow", staff, "magic", nobody, {}, EASY, (1.0, 1.0))[1], "magic")
+        self.assertIsNone(damage("Trident of the seas", staff, "ranged", nobody, {}, EASY, (1.0, 1.0)))
+        self.assertIsNone(damage("Staff of fire", {**staff, "kind": "staff"}, "magic", nobody, {}, EASY, (1.0, 1.0)))
+
+    async def test_which_weapon_to_buy(self):
+        cost = {"Twisted bow": 1_500_000_000, "Steel whip": 1_000_000, "Ape sword": 5_000}
+        self.tools.prices.exact = lambda name: (cost[name],) * 2 if name in cost else None
+        call = {"tool": "weapons", "style": "melee", "against": "slimy demon", "names": "whip or ape sword"}
+        text = await self.tools.run(call)
+        self.assertIn("against Slimy demon.", text)
+        self.assertRegex(text, r"- Steel whip \(slash\): [\d.]+, \+\d+%, 1.0m coins, 11% of his money")
+        self.assertNotIn("- Ape sword", text)  # needs a quest
+        self.assertRegex(text, r"ASKED: Ape sword .*CANNOT USE YET: needs Monkey Madness I\)")
+        self.assertIn('"grumblor" is not known. General numbers', await self.tools.run({**call, "against": "grumblor"}))
+        self.assertRegex(await self.tools.run({**call, "style": "ranged", "against": ""}), r"Goals to save for:\n- Twisted bow .*TOO EXPENSIVE now|ASKED")
+        self.tools.player = Player("I", {**PLAYER, "accountTypeName": "ironman"}, NOW, lambda: NOW)
+        text = await self.tools.run(call)
+        self.assertIn("he cannot buy these", text)
+        self.assertIn("He must GET them himself", text)
+
+    def test_weapons_for_a_few_more_levels(self):
+        zero = dict.fromkeys(("astab", "aslash", "acrush", "amagic", "arange", "dstab", "dslash", "dcrush", "dmagic", "drange", "str", "rstr", "mdmg", "prayer"), 0) | {"effect": "", "slot": "weapon", "speed": 4, "kind": "slash sword"}
+        everything = {"Old sword": {**zero, "aslash": 50, "str": 50, "needs": {"Attack": 40}}, "Soon sword": {**zero, "aslash": 90, "str": 90, "needs": {"Attack": 64}},
+                      "Far sword": {**zero, "aslash": 99, "str": 99, "needs": {"Attack": 80}}, "Mystery sword": {**zero, "aslash": 99, "str": 99, "needs": {}}}
+        data = {"skills": {s: {"level": 60} for s in ("Attack", "Strength", "Prayer")}, "bank": {"items": [{"name": "Old sword", "quantity": 1}, {"name": "Coins", "quantity": 500}]}}
+        text = weapons("melee", Player("N", data, NOW, lambda: NOW), everything, everything.get, lambda name: (1000, 1000), None)
+        self.assertRegex(text, r"needs a few more levels first:\n- Soon sword .*TOO EXPENSIVE now\), needs 64 Attack \(he has 60\)")
+        self.assertNotIn("Far sword", text)
+        self.assertNotIn("Mystery sword", text)  # the wiki does not tell its level
+
+    def test_the_questions_of_players(self):
+        for kind, talk in player_questions.QUESTIONS:
+            for _, must, wrong in talk:
+                re.compile(must), re.compile(wrong)
+            data = check.test_data(self.box.fresh(), kind)
+            self.assertIn("Levels:", Player("T", data, NOW, lambda: NOW).card())
+        self.assertEqual(check.test_data(self.box.fresh(), "ironman")["accountTypeName"], "ironman")
 
     async def test_armour_that_helps_a_weapon_of_the_player_stays(self):
         stats = {"Crystal body": {"slot": "body", "needs": {}, "arange": 31, "effect": "When equipped, a 7.5% damage bonus is applied to the crystal bow or Bow of Faerdhinen."},

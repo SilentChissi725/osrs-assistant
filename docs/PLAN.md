@@ -317,7 +317,8 @@ The player sees each step in Discord ("Reading: Vorkath/Strategies…"), and the
 | `next_quests` | Quests that the player can do now, the ones that open the most other quests first. Also quests that are possible with a boost of at most 3 levels, and quests that are near |
 | `read_page` | Read one page, or the parts of it that fit |
 | `my_gear` | Best melee, ranged or magic gear that the player has, for each slot, with the numbers and special effects, the correct prayers, potions and food. Marks items that the player cannot wear yet |
-| `upgrades` | Better gear that the player can wear and buy now, the largest gain first. Not weapons, because their speed and effects decide |
+| `upgrades` | Better gear that the player can wear and buy now, the largest gain first. Armour and jewellery only |
+| `weapons` | Better weapons for a fighting style, against any monster or one that the player names. The code calculates the damage for one second with the formulas of the wiki, with the levels and the best armour of the player. Groups: can buy now, needs at most 5 more levels, too expensive. Also compares weapons that the player names. Not in the numbers: special attacks, potions, ruby bolts and a few effects. The list says so |
 | `my_items` | Number and place of items, in all storage. Knows nicknames |
 | `my_progress` | Quests, diaries, combat achievements, slayer |
 | `my_kills` | Boss kills and raids from the hiscores |
