@@ -105,7 +105,7 @@ class Tools:
         if tool == "upgrades":
             if self.player.alone:
                 return "This player is an ironman: he cannot buy gear. Use my_gear, and search_wiki for the ironman guide of the next upgrade."
-            return self.player.upgrades(call["style"], self.search.all_gear(), self.prices.exact)
+            return self.player.upgrades(call["style"], self.search.all_gear(), self.prices.exact, stats=self.search.gear)
         if tool == "my_items":
             return self.player.find(call["names"], self._title)
         if tool == "my_progress":

@@ -175,9 +175,14 @@ class Player:
             lines.append(f"{slot}: {word} {best}" + (f". Other: {'; '.join(others)}" if others else ""))
         if not lines:
             return f"The player has no {style} gear, or the bank is not known."
+        if "2h" in slots and ("shield" in slots or "weapon" in slots):
+            (_, both), (_, one) = max(slots["2h"]), max(slots.get("weapon", [(-9999.0, "")]))
+            first = both if max(slots["2h"])[0] >= max(slots.get("weapon", [(-9999.0, "")]))[0] else one
+            lines.append(f"A 2h weapon needs both hands: NO shield with it. By numbers, his best {style} weapon is {first.split(' (')[0]}{', so no shield' if first == both else ', with the shield'}.")
         return "\n".join([f"The {style} gear that the player HAS, for each slot. USE = his best item for {style}:", *lines, self.prayer(style), self.supplies()])
 
-    def upgrades(self, style: str, everything: dict[str, dict[str, Any]], price: Callable[[str], tuple[int, int] | None], each: int = 3) -> str:
+    def upgrades(self, style: str, everything: dict[str, dict[str, Any]], price: Callable[[str], tuple[int, int] | None], each: int = 3,
+                 stats: Callable[[str], dict[str, Any] | None] = lambda name: None) -> str:
         """Better gear that the player can wear and buy now, by its numbers. Not weapons: their speed and effects decide."""
         attack, strength, factor = STYLES[style]
         levels, own = self.levels(), self.items()
@@ -186,17 +191,22 @@ class Player:
         def worth(numbers: dict[str, Any]) -> float:
             return max(numbers[a] for a in attack) + factor * numbers[strength] + 0.5 * numbers["prayer"]
 
+        # "Bow of faerdhinen (c)" is on the page "Bow of Faerdhinen": `stats` knows such names.
+        mine = {name: numbers for name in own if (numbers := everything.get(name) or stats(name))}
         now: dict[str, tuple[float, str]] = {}
         for name in own:
-            numbers = everything.get(name)
+            numbers = mine.get(name)
             if numbers and all(levels.get(s, 99) >= n for s, n in numbers["needs"].items()):
                 now[numbers["slot"]] = max(now.get(numbers["slot"], (0.0, "")), (worth(numbers), name))
+        # With a bow in both hands, the best shield is useless.
+        weapons = [now[slot] + (slot,) for slot in ("2h", "weapon") if slot in now]
+        two_hands = max(weapons)[1] if weapons and max(weapons)[2] == "2h" else ""
         # A Crystal body has lower numbers than a Masori body, but it makes the Bow of faerdhinen stronger.
         keep: dict[str, str] = {}
         for slot, (_, name) in now.items():
-            effect = everything[name].get("effect", "") if name else ""
+            effect = mine[name].get("effect", "") if name else ""
             partner = next((item for item in own if item != name and len(item) > 6 and re.sub(r" \(.*", "", item).lower() in effect.lower()
-                            and everything.get(item, {}).get("slot") in ("weapon", "2h")), None)
+                            and mine.get(item, {}).get("slot") in ("weapon", "2h")), None)
             if partner and fits_style(name, effect, style):
                 keep[slot] = f"KEEP {name}, because he has {partner}: {effect}"
         found: dict[str, list[tuple[float, str]]] = {}
@@ -204,20 +214,25 @@ class Player:
             slot = numbers["slot"]
             if slot in ("weapon", "2h", "ammo") or name in own or any(levels.get(s, 99) < n for s, n in numbers["needs"].items()):
                 continue
-            if slot in keep:
+            if slot in keep or (slot == "shield" and two_hands):
                 continue
             have, old = now.get(slot, (0.0, ""))
             gain = worth(numbers) - have
             if gain < 1 or not (cost := price(name)) or cost[0] > coins:
                 continue
-            hit, power = max(numbers[a] for a in attack), numbers[strength]
-            facts = f"{style} {hit:+}" + (f", {'magic damage' if style == 'magic' else 'strength'} +{power}" if power else "") + (f", prayer +{numbers['prayer']}" if numbers["prayer"] > 0 else "")
+            # The difference, and not only the number of the new item: a ring with +10 looked good next to one with +8.
+            kind = max(attack, key=lambda a: numbers[a])
+            before = mine.get(old, {})
+            changes = [(f"{kind[1:] if style == 'melee' else style} accuracy", numbers[kind] - before.get(kind, 0)),
+                       ("magic damage" if style == "magic" else "strength", numbers[strength] - before.get(strength, 0)), ("prayer", numbers["prayer"] - before.get("prayer", 0))]
+            facts = ", ".join(f"{change:+} {what}" for what, change in changes if change) + (", SMALL gain" if gain < 8 else "")
             found.setdefault(slot, []).append((gain, f"{name} ({facts}) for {amount(cost[0])} coins, {max(1, round(100 * cost[0] / coins))}% of his money" + (f", instead of {old}" if old else ", the slot is empty now")))
         if not found:
-            return "\n".join(keep.values()) + f"\nWith {amount(coins)} coins, nothing on the Grand Exchange is clearly better than the {style} gear of the player. Saving for a weapon is possibly the best."
+            return "\n".join([*keep.values(), *([f"No shields: his best {style} weapon, {two_hands}, needs both hands."] if two_hands else [])]) + f"\nWith {amount(coins)} coins, nothing on the Grand Exchange is clearly better than the {style} gear of the player. Saving for a weapon is possibly the best."
         order = sorted(found, key=lambda slot: -max(found[slot])[0])
-        return (f"Better {style} gear that the player can wear and buy with {amount(coins)} coins, the largest gain first. Weapons are not in this list, and quests for an item are not checked:\n"
-                + "\n".join(f"{slot}: " + "; ".join(text for _, text in sorted(found[slot], reverse=True)[:each]) for slot in order) + "".join(f"\n{text}" for text in keep.values()))
+        return (f"Better {style} gear that the player can wear and buy with {amount(coins)} coins, the largest gain first. In ( ) is the change against his item of now. Weapons are not in this list, and quests for an item are not checked:\n"
+                + "\n".join(f"{slot}: " + "; ".join(text for _, text in sorted(found[slot], reverse=True)[:each]) for slot in order) + "".join(f"\n{text}" for text in keep.values())
+                + (f"\nNo shields in this list: his best {style} weapon, {two_hands}, needs both hands." if two_hands else ""))
 
     def prayer(self, style: str) -> str:
         levels = self.levels()
