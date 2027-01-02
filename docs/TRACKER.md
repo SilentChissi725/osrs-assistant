@@ -151,6 +151,8 @@ States: open, fixed, watching.
 | 18 | The steps of a quest have the titles "You have" and "Still to get" from the item lists. No hint that other parts are possible while the crops grow | Real quest of the owner | 1 | The model used the format of the item lists for the line "Always have on you" | | The code writes BRING. The player can ask what to do while he waits | watching |
 | 19 | "Where do I get a whip" has no sources. 1,374 items had no "where to get" part, for example abyssal whip, berserker ring, ranger boots | Model test | 2 | Our error. A drop line with a footnote has a template in it, and the program skipped such lines. Different names such as "(uncharged)" were also missing | | Read nested templates and different names (search file format 7). Now 44 of 3,753 items have no sources | fixed |
 | 20 | Both models do not know "tbow", and look up invented names | Model test | 1 | The wiki copy knows the nickname, but the model did not ask for it | | The code writes "tbow = Twisted bow" below the question. Only clear cases, because the model believes each name | watching |
+| 21 | `/ask` answers English questions in German | Real questions of the owner | 2 | Our error. The instructions had the example "German question, German answer", and the model used it always | | The code finds the language and orders it at the end of each question. Test: `test_the_answer_has_the_language_of_the_question` | watching |
+| 22 | `/ask` suggests a Masori body instead of a Crystal body | Real question of the owner | 1 | The upgrade list compared numbers only. Crystal armour makes the crystal bow and the Bow of faerdhinen stronger | | Armour stays if its effect names a weapon that the player has | watching |
 
 ## Session notes
 

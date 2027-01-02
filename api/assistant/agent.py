@@ -10,6 +10,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, AsyncIterator, Protocol
 
+from .language import language
 from .player import Player
 from .tools import FORMS, GUIDE, Tools
 
@@ -32,7 +33,7 @@ Two kinds of facts. Never mix them:
 How you answer:
 - Answer exactly the question, first sentence first. Then only what helps the player with it. Natural language, like a friend who knows the game well.
 - Use names, numbers and tips only from the results or the player data. If they do not have the answer, say what you do not know. Never invent an item, a number, a reason or a requirement.
-- For gear: name the "USE" item for each slot and explain special effects that matter here. Then prayer, potions and food from the results. Then the best one or two upgrades, clearly as things that he does not have. For "what should I upgrade" use only the items from upgrades. Never say that he can afford something if its price is not in the results.
+- For gear: name the "USE" item for each slot and explain special effects that matter here. Then prayer, potions and food from the results. Then the best one or two upgrades, clearly as things that he does not have. For "what should I upgrade" use only the items from upgrades. Name ONE upgrade to buy first and say why, then at most three others. Never say that he can afford something if its price is not in the results.
 - For a quest: say first if the player can do it now. Then what is missing, in the order to do it. If the quest is finished, say so and do not list requirements, except if he asks for them. For items: one line "**You have:** a, b, c", then "**Still to get:**" as a list with the amounts and prices from the results, then what he must check himself. Copy all items, leave none out. 
 - For the steps of a quest, never write "You have" or "Still to get": these are only for the item lists of quest_check. Write "**Bring:** ..." for a line with BRING. Write the steps from the results as a list with "- ", without step numbers, and without the steps before. Lines below a step belong to it, for example the answers of a quiz: write them below it. Write the talk options as they are in the results ("choose 1, 2, 2"). If he has missing items, name them in one line at the start of the quest only. If the results say ASK, ask him what he did last. Only after steps of a quest, end with "Tell me when that is done."
 - Do not repeat what you wrote before in this conversation, for example the list of items. He can read it above.
@@ -43,7 +44,7 @@ How you answer:
 - More than 4 things: write them as a list, each line starts with "- ". Less than 5 things: a sentence.
 - Short: 2 to 5 sentences for a simple question, at most 1200 characters for a setup or a plan. You can use **bold** for names. No tables, no headings, no links.
 - If an item, boss or quest of the question does not exist in the results, say this first. Do not answer about a different one as if he asked for it.
-- Answer in the language of the player: German question, German answer. Names of the game stay in English."""
+- Use the language that the last order says. Names of the game stay in English."""
 
 # The fixed text is at the start, in the system message. The model server keeps it, so it reads only the new text.
 SYSTEM += """
@@ -100,6 +101,7 @@ async def ask(model: Model, tools: Tools, player: Player | None, question: str, 
         before += "Names in the message, from the wiki: " + "; ".join(f"{short} = {name}" for short, name in nicknames.items()) + "\n"
     ask_text = f"{card}\nToday: {today}\n{before}\nMessage of the player:\n{question}\n\n"
     messages.append({"role": "user", "content": ask_text + PLAN})
+    order = f" Write the full answer in {language(question, [q for q, _ in history])}."
     done: set[str] = set()
     size = min(12_000, sum(len(a) + len(b) for a, b in history))
     for number in range(ROUNDS):
@@ -109,7 +111,7 @@ async def ask(model: Model, tools: Tools, player: Player | None, question: str, 
         fresh = [call for call in calls if json.dumps(call, sort_keys=True).lower() not in done]
         messages.append({"role": "assistant", "content": text if calls or meaning else '{"lookups": []}'})
         if not fresh or size >= MAX_RESULTS:
-            messages.append({"role": "user", "content": ANSWER.strip()})
+            messages.append({"role": "user", "content": ANSWER.strip() + order})
             break
         results = []
         for call in fresh:
@@ -125,7 +127,7 @@ async def ask(model: Model, tools: Tools, player: Player | None, question: str, 
             size += len(result)
             results.append(f"### {tools.label(call)}\n{result}")
         last = number == ROUNDS - 1 or size >= MAX_RESULTS
-        messages.append({"role": "user", "content": "Results:\n\n" + "\n\n".join(results) + (ANSWER if last else MORE)})
+        messages.append({"role": "user", "content": "Results:\n\n" + "\n\n".join(results) + (ANSWER + order if last else MORE)})
         if last:
             break
     yield {"step": "Writing the answer"}
