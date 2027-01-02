@@ -350,7 +350,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         poor = {**PLAYER, "bank": {"loaded": True, "items": [check.item("Coins", 9_500_000), check.item("Black d'hide body")]}}
         self.tools.player = Player("P", poor, NOW, lambda: NOW)
         text = await self.tools.run({"tool": "upgrades", "style": "melee"})
-        self.assertIn("body: Bandos chestplate (melee +0, strength +4, prayer +1) for 9.0m coins, 95% of his money, instead of Black d'hide body", text)
+        self.assertIn("body: Bandos chestplate (+4 strength, +1 prayer, SMALL gain) for 9.0m coins, 95% of his money, instead of Black d'hide body", text)
         cost["Bandos chestplate"] = 10_000_000
         self.assertNotIn("Bandos", await self.tools.run({"tool": "upgrades", "style": "melee"}))
         self.assertNotIn("Twisted bow", await self.tools.run({"tool": "upgrades", "style": "ranged"}))
@@ -359,15 +359,21 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_armour_that_helps_a_weapon_of_the_player_stays(self):
         stats = {"Crystal body": {"slot": "body", "needs": {}, "arange": 31, "effect": "When equipped, a 7.5% damage bonus is applied to the crystal bow or Bow of Faerdhinen."},
-                 "Masori body": {"slot": "body", "needs": {}, "arange": 43, "effect": ""}, "Bow of faerdhinen (c)": {"slot": "2h", "needs": {}, "arange": 128, "effect": ""}}
-        zero = {"rstr": 0, "prayer": 0, "dstab": 0}
+                 "Masori body": {"slot": "body", "needs": {}, "arange": 43, "effect": ""}, "Twisted buckler": {"slot": "shield", "needs": {}, "arange": 18, "effect": ""}, "Bow of Faerdhinen": {"slot": "2h", "needs": {}, "arange": 128, "effect": ""}}
+        zero = dict.fromkeys(("rstr", "prayer", "dstab", "dslash", "dcrush", "dmagic", "drange"), 0) | {"effect": ""}
         gear = {name: {**zero, **numbers} for name, numbers in stats.items()}
         items = [check.item("Coins", 80_000_000), check.item("Crystal body")]
         alone = Player("A", {"bank": {"items": items}}, NOW, lambda: NOW).upgrades("ranged", gear, lambda name: (56_000_000, 1))
-        self.assertIn("Masori body (ranged +43) for 56.0m coins, 70% of his money, instead of Crystal body", alone)
-        bow = Player("B", {"bank": {"items": [*items, check.item("Bow of faerdhinen (c)")]}}, NOW, lambda: NOW).upgrades("ranged", gear, lambda name: (56_000_000, 1))
+        self.assertIn("Masori body (+12 ranged accuracy) for 56.0m coins, 70% of his money, instead of Crystal body", alone)
+        bow = Player("B", {"bank": {"items": [*items, check.item("Bow of faerdhinen (c)")]}}, NOW, lambda: NOW).upgrades(
+            "ranged", gear, lambda name: (56_000_000, 1), stats=lambda name: gear.get(name.replace(" (c)", "").replace("faer", "Faer")))
         self.assertIn("KEEP Crystal body, because he has Bow of faerdhinen (c)", bow)
         self.assertNotIn("Masori", bow)
+        self.assertIn("Twisted buckler", alone)
+        self.assertNotIn("Twisted buckler", bow)
+        self.assertIn("Bow of faerdhinen (c), needs both hands", bow)
+        have = Player("B", {"bank": {"items": [check.item("Bow of faerdhinen (c)"), check.item("Twisted buckler")]}}, NOW, lambda: NOW).gear("ranged", lambda name: gear.get(name.replace(" (c)", "").replace("faer", "Faer")))
+        self.assertIn("his best ranged weapon is Bow of faerdhinen, so no shield", have)
 
     async def test_the_answer_has_the_language_of_the_question(self):
         for question, name in (("Where do i get berserker ring?", "English"), ("what should i upgrade first with my money?", "English"), ("why is the tbow so good?", "English"),
