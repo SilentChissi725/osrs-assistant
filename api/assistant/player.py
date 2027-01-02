@@ -50,8 +50,21 @@ def amount(value: float) -> str:
 def fits_style(name: str, effect: str, style: str) -> bool:
     """A sentence about ranged does not help a melee setup."""
     low = effect.lower()
+    if style != "ranged" and re.search(r"crystal bow|bow of faerdhinen", low):
+        return False  # crystal armour
     named = {s for s in STYLES if s in low or (s == "ranged" and "bolt" in name.lower())}
     return not named or style in named
+
+
+def only_against(name: str, effect: str) -> str:
+    """Items that help only in some fights. Without this, the Salve amulet was "the best" against Jad."""
+    low = f"{name} {effect}".lower()
+    if re.match(r"salve amulet", low):
+        return "undead monsters"
+    if re.match(r"(?:black mask|slayer helmet|\w+ slayer helmet)", low):
+        return "the monsters of his Slayer task"
+    found = re.search(r"(?:against|fighting|versus|to) (undead|dragons?|draconic|demons?|demonic|kalphites?|vampyres?|revenants?)\b", low)
+    return {"d": "demons" if found[1].startswith("demon") else "dragons", "k": "kalphites", "v": "vampyres", "r": "revenants", "u": "undead monsters"}[found[1][0]] if found else ""
 
 
 class Player:
@@ -139,6 +152,7 @@ class Player:
         attack, strength, factor = STYLES[style]
         levels = self.levels()
         slots: dict[str, list[tuple[float, str]]] = {}
+        special: list[str] = []
         for name in self.items():
             numbers = stats(name)
             if not numbers:
@@ -163,7 +177,12 @@ class Player:
                 facts.insert(0, f"no {style} bonus")
             if numbers.get("effect") and fits_style(name, numbers["effect"], style):
                 facts.append("EFFECT: " + numbers["effect"])
-                value += 30  # The player must see it, also if a different item has better numbers.
+                if only := only_against(name, numbers["effect"]):
+                    special.append(f"{name} ({numbers['slot']}): better ONLY against {only}. {numbers['effect']}")
+                    if hit <= 0 and power <= 0:
+                        continue  # useless in all other fights
+                else:
+                    value += 30  # The player must see it, also if a different item has better numbers.
             slots.setdefault(numbers["slot"], []).append((value, f"{name} ({', '.join(facts)})"))
         for slot, found in slots.items():
             useful = [entry for entry in found if entry[0] > -400 or "CANNOT WEAR" in entry[1]]
@@ -171,6 +190,9 @@ class Player:
         lines = []
         for slot in (s for s in SLOTS if s in slots):
             best, *others = [text for _, text in sorted(slots[slot], reverse=True)[:each]]
+            if f"(no {style} bonus" in best:
+                lines.append(f"{slot}: nothing that helps {style}. He can wear {best}")
+                continue
             word = "nothing to wear yet" if "CANNOT WEAR" in best else "USE"
             lines.append(f"{slot}: {word} {best}" + (f". Other: {'; '.join(others)}" if others else ""))
         if not lines:
@@ -179,7 +201,7 @@ class Player:
             (_, both), (_, one) = max(slots["2h"]), max(slots.get("weapon", [(-9999.0, "")]))
             first = both if max(slots["2h"])[0] >= max(slots.get("weapon", [(-9999.0, "")]))[0] else one
             lines.append(f"A 2h weapon needs both hands: NO shield with it. By numbers, his best {style} weapon is {first.split(' (')[0]}{', so no shield' if first == both else ', with the shield'}.")
-        return "\n".join([f"The {style} gear that the player HAS, for each slot. USE = his best item for {style}:", *lines, self.prayer(style), self.supplies()])
+        return "\n".join([f"The {style} gear that the player HAS, for each slot. USE = his best item for {style}:", *lines, *special, self.prayer(style), self.supplies()])
 
     def upgrades(self, style: str, everything: dict[str, dict[str, Any]], price: Callable[[str], tuple[int, int] | None], each: int = 3,
                  stats: Callable[[str], dict[str, Any] | None] = lambda name: None) -> str:
@@ -226,7 +248,7 @@ class Player:
             changes = [(f"{kind[1:] if style == 'melee' else style} accuracy", numbers[kind] - before.get(kind, 0)),
                        ("magic damage" if style == "magic" else "strength", numbers[strength] - before.get(strength, 0)), ("prayer", numbers["prayer"] - before.get("prayer", 0))]
             facts = ", ".join(f"{change:+} {what}" for what, change in changes if change) + (", SMALL gain" if gain < 8 else "")
-            found.setdefault(slot, []).append((gain, f"{name} ({facts}) for {amount(cost[0])} coins, {max(1, round(100 * cost[0] / coins))}% of his money" + (f", instead of {old}" if old else ", the slot is empty now")))
+            found.setdefault(slot, []).append((gain, f"{name} ({facts}) price {amount(cost[0])} coins, then he has {amount(coins - cost[0])} left" + (f", instead of {old}" if old else ", the slot is empty now")))
         if not found:
             return "\n".join([*keep.values(), *([f"No shields: his best {style} weapon, {two_hands}, needs both hands."] if two_hands else [])]) + f"\nWith {amount(coins)} coins, nothing on the Grand Exchange is clearly better than the {style} gear of the player. Saving for a weapon is possibly the best."
         order = sorted(found, key=lambda slot: -max(found[slot])[0])

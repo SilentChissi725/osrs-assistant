@@ -6,6 +6,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 import duckdb
 import sqlite3
@@ -46,6 +47,12 @@ PAGES = {
     "Abyssal whip": gear("weapon", "The '''whip''' requires 70 [[Attack]].", aslash=82, str=82, speed=4).replace("}}", "|combatstyle = Whip}}"),
     "Steel whip": gear("weapon", "The '''whip''' requires 70 [[Attack]].", aslash=99, str=99, speed=4).replace("}}", "|combatstyle = Whip}}"),
     "Ape sword": gear("weapon", "The '''sword''' can only be wielded by players who completed [[Monkey Madness I]].", aslash=120, str=120, speed=4).replace("}}", "|combatstyle = Slash Sword}}"),
+    "Crystal helm": gear("head", "The '''crystal helm''' gives a 5% accuracy bonus when using the [[crystal bow]]. It requires 70 [[Defence]].", arange=9, prayer=2),
+    "Ape gloves": gear("hands", "'''Ape gloves''' are sold after completing the entire [[Monkey Madness II]] quest.", str=12),
+    "Pure": "'''Pure''' may refer to:\n* [[Combat pure]], a player with low defence\n* [[Lemon]], a fruit",
+    "Combat pure": "A '''combat pure''' keeps a low [[Defence]] level.",
+    "Ape Diary": "The '''Ape Diary''' is a diary.\n==Overview==\n<tabber>\n|-|\nEasy=\n{{DiarySkillStats\n|maxrefs=2\n|Thieving = 5\n|Total = 36\n}}\n{|\n! Quest requirements\n|-\n|[[The Grand Tree]]\n|}\n|-|\nHard=\n{{DiarySkillStats\n|Agility = 90\n|Prayer = 42\n|Total = 400\n}}\n{|\n! Quest requirements\n|-\n|[[The Grand Tree]]\n|-\n|[[Monkey Madness II]]\n|}\n{|\n! Additional requirements\n|-\n|Started [[Monkey Madness I]]\n|}\n</tabber>",
+    "Money making guide/Resting": "{{Mmgtable|Activity = Resting|Category = Skilling|Intensity = Low|kph=1|Output1 = Coins|Output1num = 500}}",
     "Bandos chestplate": gear("body", "The '''Bandos chestplate''' requires 65 [[Defence]].", str=4, dstab=98, prayer=1),
     "Black d'hide body": gear("body", "The '''body''' requires 70 [[Ranged]] and 40 [[Defence]].", arange=30),
     "Monkey Madness II": """{{Infobox Quest|name = Monkey Madness II}}
@@ -194,7 +201,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         gear = await run({"tool": "my_gear", "style": "ranged"})
         self.assertIn("body: USE Black d'hide body (ranged +30)", gear)
         self.assertNotIn("Bandos chestplate (only", gear)
-        self.assertIn("EFFECT: The Salve amulet(ei) gives a 20% increase in accuracy and damage against undead monsters.", gear)
+        self.assertIn("better ONLY against undead monsters. The Salve amulet(ei) gives a 20% increase in accuracy and damage against undead monsters.", gear)
         self.assertRegex(gear, r"Prayers for ranged, best first: Deadeye \(only .*; Eagle Eye\. ")
         self.assertIn("Extended super antifire(4) x12", gear)
         self.assertNotIn("Piety", self.player.prayer("melee"))  # King's Ransom is not finished
@@ -308,7 +315,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         tools = Tools(self.box.fresh(), player, Prices(self.folder), no_kills)
         text = await tools.run({"tool": "quest_check", "quest": "Monkey Madness II"})
         self.assertIn("30 Lemons", text.split("still GET")[0])
-        self.assertIn("neck: USE Salve amulet(ei) (", await tools.run({"tool": "my_gear", "style": "ranged"}))
+        self.assertIn("Salve amulet(ei) (neck): better ONLY against undead monsters", await tools.run({"tool": "my_gear", "style": "ranged"}))
 
     def test_the_comparison_does_not_say_which_model_is_which(self):
         questions = [q for _, _, talk in compare.QUESTIONS for q in talk]
@@ -354,7 +361,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         poor = {**PLAYER, "bank": {"loaded": True, "items": [check.item("Coins", 9_500_000), check.item("Black d'hide body")]}}
         self.tools.player = Player("P", poor, NOW, lambda: NOW)
         text = await self.tools.run({"tool": "upgrades", "style": "melee"})
-        self.assertIn("body: Bandos chestplate (+4 strength, +1 prayer, SMALL gain) for 9.0m coins, 95% of his money, instead of Black d'hide body", text)
+        self.assertIn("body: Bandos chestplate (+4 strength, +1 prayer, SMALL gain) price 9.0m coins, then he has 500.0k left, instead of Black d'hide body", text)
         cost["Bandos chestplate"] = 10_000_000
         self.assertNotIn("Bandos", await self.tools.run({"tool": "upgrades", "style": "melee"}))
         self.assertNotIn("Twisted bow", await self.tools.run({"tool": "upgrades", "style": "ranged"}))
@@ -384,7 +391,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         call = {"tool": "weapons", "style": "melee", "against": "slimy demon", "names": "whip or ape sword"}
         text = await self.tools.run(call)
         self.assertIn("against Slimy demon.", text)
-        self.assertRegex(text, r"- Steel whip \(slash\): [\d.]+, \+\d+%, 1.0m coins, 11% of his money")
+        self.assertRegex(text, r"- Steel whip \(slash\): [\d.]+: \+\d+%; price 1.0m coins, then he has 8.5m left")
         self.assertNotIn("- Ape sword", text)  # needs a quest
         self.assertRegex(text, r"ASKED: Ape sword .*CANNOT USE YET: needs Monkey Madness I\)")
         self.assertIn('"grumblor" is not known. General numbers', await self.tools.run({**call, "against": "grumblor"}))
@@ -400,9 +407,66 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
                       "Far sword": {**zero, "aslash": 99, "str": 99, "needs": {"Attack": 80}}, "Mystery sword": {**zero, "aslash": 99, "str": 99, "needs": {}}}
         data = {"skills": {s: {"level": 60} for s in ("Attack", "Strength", "Prayer")}, "bank": {"items": [{"name": "Old sword", "quantity": 1}, {"name": "Coins", "quantity": 500}]}}
         text = weapons("melee", Player("N", data, NOW, lambda: NOW), everything, everything.get, lambda name: (1000, 1000), None)
-        self.assertRegex(text, r"needs a few more levels first:\n- Soon sword .*TOO EXPENSIVE now\), needs 64 Attack \(he has 60\)")
+        self.assertRegex(text, r"needs a few more levels first:\n- Soon sword .*TOO EXPENSIVE now; needs 64 Attack \(he has 60\)")
         self.assertNotIn("Far sword", text)
         self.assertNotIn("Mystery sword", text)  # the wiki does not tell its level
+
+    async def test_a_diary_is_compared_with_the_player(self):
+        text = await self.tools.run({"tool": "quest_check", "quest": "Hard Ape Diary"})
+        self.assertIn("too LOW: 90 Agility (player has 60)\n", text)
+        self.assertIn("high enough: 42 Prayer", text)
+        self.assertRegex(text, r"NOT finished: Monkey Madness II[^;]*\[needs")
+        self.assertIn("Quests that are finished: The Grand Tree", text)
+        self.assertIn("Started Monkey Madness I (NOT finished)", text)
+        self.assertNotIn("Easy level", text)
+        self.assertIn("Easy level", await self.tools.run({"tool": "quest_check", "quest": "ape diary"}))
+        self.assertIn("There is no diary", await self.tools.run({"tool": "quest_check", "quest": "moon diary"}))
+
+    async def test_all_quests_before_an_item(self):
+        """It said that Barrows gloves do not need Desert Treasure, because their page names only the last quest."""
+        text = await self.tools.run({"tool": "read_page", "page": "Ape gloves", "about": "requirements"})
+        self.assertIn("needs ALL these quests before: The Grand Tree, Monkey Madness I [quest NOT finished by the player], ", text)
+
+    async def test_a_page_with_more_meanings(self):
+        text = await self.tools.run({"tool": "read_page", "page": "Pure", "about": ""})
+        self.assertIn("keeps a low Defence level", text)
+        self.assertNotIn("[Lemon]", text)
+
+    def test_it_calculates_if_the_player_compares_weapons(self):
+        read = {"tool": "read_page", "page": "Abyssal whip", "about": "stats"}
+        calls = self.tools.complete([read, {"tool": "my_kills"}], "steel whip or my whip for slimy demon? . Compare Steel whip and Abyssal whip against Slimy demon")
+        self.assertEqual(calls[1:], [{"tool": "my_kills"}])
+        self.assertEqual((calls[0]["tool"], calls[0]["style"], calls[0]["against"]), ("weapons", "melee", "Slimy demon"))
+        self.assertEqual(set(calls[0]["names"].split(", ")), {"Steel whip", "Abyssal whip"})
+        two = self.tools.complete([], "tbow or steel whip first")
+        self.assertEqual({c["style"] for c in two}, {"melee", "ranged"})
+        self.assertEqual(self.tools.complete([read], "where does the Abyssal whip drop"), [read])
+        self.assertEqual(self.tools.complete([read], "what now"), [read])
+
+    def test_gear_that_helps_only_sometimes(self):
+        items = [{"name": n, "quantity": 1} for n in ("Crystal helm", "Salve amulet(ei)", "Black d'hide body")]
+        player = Player("T", {**PLAYER, "bank": {"items": items}}, NOW, lambda: NOW)
+        ranged, melee = (player.gear(style, self.tools.search.gear) for style in ("ranged", "melee"))
+        self.assertIn("EFFECT: The crystal helm", ranged)
+        self.assertNotIn("EFFECT: The crystal helm", melee)
+        self.assertNotIn("neck: USE", ranged)
+        self.assertIn("body: nothing that helps melee. He can wear Black d'hide body", melee)
+
+    async def test_afk_methods(self):
+        text = await self.tools.run({"tool": "money_makers", "kind": "afk"})
+        self.assertIn("Resting [Skilling, effort Low]", text)
+        self.assertNotIn("Vorkath", text)
+
+    async def test_a_far_quest_gives_no_list_of_items(self):
+        beginner = Player("B", {**PLAYER, "skills": {k: {"level": 1} for k in PLAYER["skills"]}}, NOW, lambda: NOW)
+        tools = Tools(self.box.fresh(), beginner, Prices(self.folder), no_kills)
+        self.assertIn("must still GET", await tools.run({"tool": "quest_check", "quest": "Monkey Madness II"}))
+        with mock.patch("assistant.quests.FAR", 3):
+            tools = Tools(self.box.fresh(), beginner, Prices(self.folder), no_kills)
+            text = await tools.run({"tool": "quest_check", "quest": "Monkey Madness II"})
+        self.assertIn("He is FAR from this quest", text)
+        self.assertNotIn("must still GET", text)
+        self.assertEqual(tools.quests.forgotten("30 Lemons, 500 Sharks"), "")
 
     def test_the_questions_of_players(self):
         for kind, talk in player_questions.QUESTIONS:
@@ -419,7 +483,7 @@ class AssistantTest(unittest.IsolatedAsyncioTestCase):
         gear = {name: {**zero, **numbers} for name, numbers in stats.items()}
         items = [check.item("Coins", 80_000_000), check.item("Crystal body")]
         alone = Player("A", {"bank": {"items": items}}, NOW, lambda: NOW).upgrades("ranged", gear, lambda name: (56_000_000, 1))
-        self.assertIn("Masori body (+12 ranged accuracy) for 56.0m coins, 70% of his money, instead of Crystal body", alone)
+        self.assertIn("Masori body (+12 ranged accuracy) price 56.0m coins, then he has 24.0m left, instead of Crystal body", alone)
         bow = Player("B", {"bank": {"items": [*items, check.item("Bow of faerdhinen (c)")]}}, NOW, lambda: NOW).upgrades(
             "ranged", gear, lambda name: (56_000_000, 1), stats=lambda name: gear.get(name.replace(" (c)", "").replace("faer", "Faer")))
         self.assertIn("KEEP Crystal body, because he has Bow of faerdhinen (c)", bow)

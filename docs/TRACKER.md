@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M3, text answers. Small parts of M1 and M2 are open
-- **State:** Gemma 4 12B stays. New: `/ask` gives tips for weapons, with calculated damage. `assistant-check players` asks 29 questions in the style of real players, for four invented accounts
-- **Next step:** owner merges `weapons`, updates the container, runs `assistant-check players` and sends the output. Claude reads each answer. Then the market trends (M7). Voice (M4) only when the owner wants to test voice. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC
+- **State:** `assistant-check players` ran on the server. 29 answers read: 9 good, 9 weak, 11 with a real mistake. The word check said 28 of 29. Most causes were in our code and are corrected (issues 25 to 32)
+- **Next step:** owner updates the container and runs `assistant-check players` again. Claude reads each answer and compares. Then the market trends (M7). Voice (M4) only when the owner wants to test voice. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC
 
 ## Session rules
 
@@ -96,7 +96,8 @@ Read this file at the start of each work session. Update it at the end of each w
 - [x] Conversation memory
 - [x] Model test. Owner selects the model
 - [x] Tips for weapons
-- [ ] `assistant-check players` on the server, each answer read
+- [x] `assistant-check players` on the server, first run, each answer read
+- [ ] `assistant-check players`, second run
 
 ### M4 Voice
 - [ ] Collect real recordings of the wake phrase and of normal talk. The players must agree
@@ -157,6 +158,14 @@ States: open, fixed, watching.
 | 22 | `/ask` suggests a Masori body instead of a Crystal body | Real question of the owner | 1 | The upgrade list compared numbers only. Crystal armour makes the crystal bow and the Bow of faerdhinen stronger | | Armour stays if its effect names a weapon that the player has | fixed |
 | 23 | `/ask` suggests a Twisted buckler as first upgrade to a player with a Bow of faerdhinen | Real question of the owner | 1 | The bow needs both hands, so he cannot use a shield. The list also showed the numbers of the new item and not the difference, so small gains looked large | | No shields if the best weapon is two-handed. The list shows the change against the item of now, and marks a SMALL gain | watching |
 | 24 | The levels for 177 items were missing or wrong: Ancestral without 75 Magic, Dragon scimitar with "64 Magic" | Found while we made the weapon list | 1 | The program knew only 3 ways in which the wiki writes a level. The wiki has more: "level 65 in Ranged", "Attack and Strength levels of 75", "must have 70 Attack" | | More ways. Strong weapons without a level are not suggested. Test: `test_the_levels_of_gear` | fixed |
+| 25 | "No, you do not need Desert Treasure for Barrows gloves" | `assistant-check players` | 1 | The page of the item names only the last quest | | The page of an item now gets the full row of quests before it. Test: `test_all_quests_before_an_item` | watching |
+| 26 | `/ask` lists finished quests as missing for a diary | `assistant-check players` | 1 | No program compared diaries with the player | | `diaries.py`. Test: `test_a_diary_is_compared_with_the_player` | watching |
+| 27 | Salve amulet against Jad, and Crystal armour for melee and magic | `assistant-check players` | 1 | The gear list gave extra points to each special effect, also if it does not help in this fight or style | | `only_against`, and crystal armour only for ranged. Test: `test_gear_that_helps_only_sometimes` | watching |
+| 28 | "The Twisted bow does 26% less damage against bosses". Also "27% more accuracy", but this was the part of his money | `assistant-check players` | 1 | One percentage for two enemies together, and a second percentage for the money | | One percentage for each enemy. The price shows how much money stays | watching |
+| 29 | "The whip is better than the fang" | `assistant-check players` | 1 | The model read two pages and guessed, although it could calculate | | If the player compares weapons, the code adds the calculation. Test: `test_it_calculates_if_the_player_compares_weapons` | watching |
+| 30 | The next weapon for an ironman with 62 Slayer is the Noxious halberd. It needs 92 Slayer | `assistant-check players` | 1 | The list did not say where a weapon comes from | | The list gives the source, and "CANNOT GET IT YET" | watching |
+| 31 | Blowpipes of wood look too strong | Found while we read the answers | 1 | Calculated with dragon darts, but they can shoot only adamant or rune darts | | The best dart for each blowpipe | fixed |
+| 32 | Blast Furnace is "quite AFK"; a wrong "fastest" way to train Magic | `assistant-check players` | 1 | The effort of a method was not explained, and "Magic experience guide" did not find the training page | | Kind `afk`, and the training page is found | watching |
 
 ## Session notes
 
@@ -201,6 +210,7 @@ States: open, fixed, watching.
 | 2027-01-01 | Gemma 4 12B stays the language model | Model test with 40 questions, each answer read. Good answers: Gemma 26, Qwen 10. Wrong or misleading: Gemma 5, Qwen 13. Gemma was also faster. Qwen invented items, bosses and quests. The test was not blind, because the key came together with the answers |
 | 2027-01-02 | Code calculates the damage of weapons. The LLM only explains it | B5: no number work in the LLM. The formulas are on the wiki |
 | 2027-01-02 | Test with our own questions and with questions in the style of real players. The owner does not have to invent questions | Owner's request. Order of work: weapons, then market trends, voice later |
+| 2027-01-02 | Claude merges its own pull requests in `osrs-assistant` after all checks pass. Claude asks first for: saved data, privacy, secrets, open ports, the Windows uploader, and things that are hard to undo | The owner agreed. The owner still does the update on the server. Replaces the decision of 2026-12-29 that only the owner merges |
 
 ## Measurements
 

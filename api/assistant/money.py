@@ -9,8 +9,9 @@ from .bosses import difficulty
 from .player import Player, amount
 from .prices import Prices
 
-KINDS = {"any": r"", "combat": r"Combat", "combat for beginners": r"Combat", "skilling": r"Skilling|Processing|Collecting|Cooking|Hunter|Farming|Minigame"}
+KINDS = {"any": r"", "afk": r"", "combat": r"Combat", "combat for beginners": r"Combat", "skilling": r"Skilling|Processing|Collecting|Cooking|Hunter|Farming|Minigame"}
 SHOWN = 12
+EXPERT = 5  # the same for a boss that needs experience
 FAR = 10  # so many levels below the recommended level is too early for this method
 
 
@@ -29,14 +30,14 @@ def _worth(rows: list[list[Any]], prices: Prices, selling: bool) -> tuple[float,
     return total, unknown
 
 
-def _fit(method: dict[str, Any], player: Player) -> tuple[bool, list[str]]:
+def _fit(method: dict[str, Any], player: Player, far: int = FAR) -> tuple[bool, list[str]]:
     """If the player can do it, and what he must know about it."""
     levels = {**player.levels(), "Combat": player.data.get("combatLevel") or 126}
     notes = []
     if any(levels.get(skill, 99) < level for skill, level in method["must"].items()):
         return False, []
     low = {skill: level for skill, level in method["good"].items() if levels.get(skill, 99) < level}
-    if any(level - levels[skill] > FAR for skill, level in low.items()):
+    if any(level - levels[skill] > far for skill, level in low.items()):
         return False, []
     if low:
         notes.append("recommended: " + ", ".join(f"{level} {skill}" for skill, level in low.items()))
@@ -64,10 +65,12 @@ def money_makers(methods: list[dict[str, Any]], player: Player | None, prices: P
         hard = difficulty(method["title"], method["kind"]) if combat else ""
         if kind == "combat for beginners" and (hard != "good for a beginner" or method["wild"]):
             continue
+        if kind == "afk" and (method["effort"] != "Low" or method["wild"]):
+            continue
         if hard == "very difficult alone":
             groups = True
             continue  # The model suggested the Corporeal Beast to a beginner.
-        fits, notes = _fit(method, player) if player else (True, [])
+        fits, notes = _fit(method, player, EXPERT if hard == "for players with boss experience" else FAR) if player else (True, [])
         if not fits:
             continue
         gain, _ = _worth(method["gives"], prices, selling=True)
@@ -99,7 +102,7 @@ def money_makers(methods: list[dict[str, Any]], player: Player | None, prices: P
                      + (f" ({'; '.join(notes)})" if notes else "") + f". Page: {method['title']}")
         if len(lines) == SHOWN:
             break
-    head = "Methods for the levels and quests of this player, best profit first. The numbers are for a player who does it well, so a beginner makes less. Loot of bosses depends on luck. The levels and quests are checked already, the gear and the buy limits are not. \"recommended\" levels are higher than the levels of the player:"
+    head = "Methods for the levels and quests of this player, best profit first. The numbers are for a player who does it well, so a beginner makes less. Loot of bosses depends on luck. The levels and quests are checked already, the gear and the buy limits are not. \"recommended\" levels are higher than the levels of the player. Effort High means many clicks and full attention, so it is NOT afk. Effort Low is relaxed:"
     if player and player.alone:
         head = "This player cannot sell on the Grand Exchange, so these profits are NOT real for him. They only show which items have a value. See the ironman guide below:"
         lines = lines[:4]

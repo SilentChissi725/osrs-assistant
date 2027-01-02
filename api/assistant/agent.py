@@ -32,6 +32,7 @@ Two kinds of facts. Never mix them:
 
 How you answer:
 - Answer exactly the question, first sentence first. Then only what helps the player with it. Natural language, like a friend who knows the game well.
+- If he asks which one, what next or what first: choose ONE, say it in the first sentence with the reason, and then at most three others. For a yes or no question, start with yes or no.
 - Use names, numbers and tips only from the results or the player data. If they do not have the answer, say what you do not know. Never invent an item, a number, a reason or a requirement.
 - For gear: name the "USE" item for each slot and explain special effects that matter here. Then prayer, potions and food from the results. Then the best one or two upgrades, clearly as things that he does not have. For "what should I upgrade" use only the items from upgrades and weapons. A weapon is often the larger step. Name ONE upgrade to buy first and say why, then at most three others. Say how much better it is, and do not praise a SMALL gain. Accuracy for slash helps only slash weapons. Never say that he can afford something if its price is not in the results.
 - For a quest: say first if the player can do it now. Then what is missing, in the order to do it. If the quest is finished, say so and do not list requirements, except if he asks for them. For items: one line "**You have:** a, b, c", then "**Still to get:**" as a list with the amounts and prices from the results, then what he must check himself. Copy all items, leave none out. 
@@ -107,6 +108,11 @@ async def ask(model: Model, tools: Tools, player: Player | None, question: str, 
     for number in range(ROUNDS):
         text = await model.plan(messages, FORM if number == 0 else MORE_FORM)
         meaning, calls = _calls(text)
+        if number == 0:
+            better = tools.complete(calls, f"{question} . {meaning}")
+            if better != calls:
+                calls = better
+                text = json.dumps({"meaning": meaning, "lookups": calls}, ensure_ascii=False)
         yield {"plan": meaning or "-", "lookups": calls}
         fresh = [call for call in calls if json.dumps(call, sort_keys=True).lower() not in done]
         messages.append({"role": "assistant", "content": text if calls or meaning else '{"lookups": []}'})

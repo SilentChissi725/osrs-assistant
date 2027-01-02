@@ -23,6 +23,9 @@ class NoTools:
     def meant(self, question):
         return {}
 
+    def complete(self, calls, text):
+        return calls
+
     async def run(self, call):
         return "nothing"
 
