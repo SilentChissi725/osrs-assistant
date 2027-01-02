@@ -191,10 +191,20 @@ class Player:
             numbers = everything.get(name)
             if numbers and all(levels.get(s, 99) >= n for s, n in numbers["needs"].items()):
                 now[numbers["slot"]] = max(now.get(numbers["slot"], (0.0, "")), (worth(numbers), name))
+        # A Crystal body has lower numbers than a Masori body, but it makes the Bow of faerdhinen stronger.
+        keep: dict[str, str] = {}
+        for slot, (_, name) in now.items():
+            effect = everything[name].get("effect", "") if name else ""
+            partner = next((item for item in own if item != name and len(item) > 6 and re.sub(r" \(.*", "", item).lower() in effect.lower()
+                            and everything.get(item, {}).get("slot") in ("weapon", "2h")), None)
+            if partner and fits_style(name, effect, style):
+                keep[slot] = f"KEEP {name}, because he has {partner}: {effect}"
         found: dict[str, list[tuple[float, str]]] = {}
         for name, numbers in everything.items():
             slot = numbers["slot"]
             if slot in ("weapon", "2h", "ammo") or name in own or any(levels.get(s, 99) < n for s, n in numbers["needs"].items()):
+                continue
+            if slot in keep:
                 continue
             have, old = now.get(slot, (0.0, ""))
             gain = worth(numbers) - have
@@ -202,12 +212,12 @@ class Player:
                 continue
             hit, power = max(numbers[a] for a in attack), numbers[strength]
             facts = f"{style} {hit:+}" + (f", {'magic damage' if style == 'magic' else 'strength'} +{power}" if power else "") + (f", prayer +{numbers['prayer']}" if numbers["prayer"] > 0 else "")
-            found.setdefault(slot, []).append((gain, f"{name} ({facts}) for {amount(cost[0])} coins" + (f", instead of {old}" if old else ", the slot is empty now")))
+            found.setdefault(slot, []).append((gain, f"{name} ({facts}) for {amount(cost[0])} coins, {max(1, round(100 * cost[0] / coins))}% of his money" + (f", instead of {old}" if old else ", the slot is empty now")))
         if not found:
-            return f"With {amount(coins)} coins, nothing on the Grand Exchange is clearly better than the {style} gear of the player. Saving for a weapon is possibly the best."
+            return "\n".join(keep.values()) + f"\nWith {amount(coins)} coins, nothing on the Grand Exchange is clearly better than the {style} gear of the player. Saving for a weapon is possibly the best."
         order = sorted(found, key=lambda slot: -max(found[slot])[0])
         return (f"Better {style} gear that the player can wear and buy with {amount(coins)} coins, the largest gain first. Weapons are not in this list, and quests for an item are not checked:\n"
-                + "\n".join(f"{slot}: " + "; ".join(text for _, text in sorted(found[slot], reverse=True)[:each]) for slot in order))
+                + "\n".join(f"{slot}: " + "; ".join(text for _, text in sorted(found[slot], reverse=True)[:each]) for slot in order) + "".join(f"\n{text}" for text in keep.values()))
 
     def prayer(self, style: str) -> str:
         levels = self.levels()

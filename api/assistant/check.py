@@ -28,7 +28,8 @@ from .tools import Tools
 # "" = a person must read it.
 TALKS = [
     [("whats the best setup for vorkatn, non-melee", r"(?i)accumulator", r"(?i)piety|fire cape"), ("and what potions do i bring", r"(?i)antifire", "")],
-    [("how many hitpoints does vorkath have", r"750", "")],
+    [("how many hitpoints does vorkath have", r"750", r"(?i)\b(?:hat|der|und|ist)\b")],
+    [("wie viele hitpoints hat vorkath?", r"(?is)750.*\b(?:hat|der|die|und|ist|nach)\b|\bhat\b.*750", "")],
     [("can i wear a bcp", r"(?i)\byes\b|\bcan\b", r"(?i)\bmember")],
     [("where do i get a fire cape", r"(?i)jad|fight cave", "")],
     [("what should i kill to make money, im kinda new to bossing", r"", r"(?i)corporeal|graardor|twisted bow")],

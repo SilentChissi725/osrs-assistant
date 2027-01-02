@@ -336,8 +336,8 @@ class Search:
         return {"slot": row[0], "needs": json.loads(row[1]), **json.loads(row[2]), "effect": row[3]} if row else None
 
     def all_gear(self) -> dict[str, dict[str, Any]]:
-        rows = self.db.execute("SELECT page, slot, needs, bonuses FROM gear").fetchall()
-        return {self.pages[page][0]: {"slot": slot, "needs": json.loads(needs), **json.loads(bonuses)} for page, slot, needs, bonuses in rows}
+        rows = self.db.execute("SELECT page, slot, needs, bonuses, effect FROM gear").fetchall()
+        return {self.pages[page][0]: {"slot": slot, "needs": json.loads(needs), **json.loads(bonuses), "effect": effect} for page, slot, needs, bonuses, effect in rows}
 
     def quests(self) -> dict[str, dict[str, Any]]:
         """All quests with their requirements, see quests.py."""
