@@ -25,7 +25,7 @@ DROP = {
     "itemspawntablehead", "itemspawntablebottom", "costtablehead", "costtablebottom", "storetablebottom", "collection log list",
     "questreqstart", "nbsp", "dropstablehead2", "drop sources", "uses material list", "store locations list", "shops",
     "combat achievements list", "combat achievements", "redirect", "leagueregion", "mapframe", "relativelocation", "chathead",
-    "youtube", "stub", "future", "main", "seealso", "see also", "for", "about", "distinguish", "toc", "tocright", "nocoins",
+    "youtube", "stub", "future", "main", "seealso", "see also", "for", "about", "distinguish", "toc", "tocright",
 }
 # Fields of information boxes without facts for a player.
 SKIP_FIELD = re.compile(
@@ -150,6 +150,7 @@ RENDER: dict[str, Callable[[list[str], dict[str, str]], str]] = {
     "ilink": lambda p, n: n.get("txt") or (p[0] if p else ""),
     "clink": lambda p, n: n.get("txt") or (p[0] if p else ""),
     "coins": lambda p, n: f"{p[0]} coins" if p else "coins",
+    "nocoins": lambda p, n: f"{p[0]} coins" if p else "coins",
     "gep": lambda p, n: f"price of {p[1] + ' ' if len(p) > 1 else ''}{p[0]}" if p else "",
     "fairycode": lambda p, n: "fairy ring code " + "".join(p).upper(),
     "floornumber": lambda p, n: "floor " + (p[0] if p else n.get("uk", "")),

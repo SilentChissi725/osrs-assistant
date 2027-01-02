@@ -106,7 +106,7 @@ KIND = {"old": 0.25, "list": 0.1, "table": 0.6, "scenery": 0.6, "npc": 0.85}
 
 # Short forms for which the wiki has a page with more than one meaning. Checked with the wiki copy.
 NICKNAMES = {"whip": "Abyssal whip", "bp": "Toxic blowpipe", "blowpipe": "Toxic blowpipe", "claws": "Dragon claws", "tassets": "Bandos tassets", "void": "Void Knight equipment",
-             "jad": "TzTok-Jad", "tent": "Abyssal tentacle", "salve": "Salve amulet", "ppots": "Prayer potion", "prayer pots": "Prayer potion", "ppot": "Prayer potion", "cg": "The Gauntlet (Corrupted)",
+             "jad": "TzTok-Jad", "tent": "Abyssal tentacle", "tentacle": "Abyssal tentacle", "salve": "Salve amulet", "ppots": "Prayer potion", "prayer pots": "Prayer potion", "ppot": "Prayer potion", "cg": "The Gauntlet (Corrupted)",
              "fang": "Osmumten's fang", "zuk": "TzKal-Zuk", "kq": "Kalphite Queen", "kbd": "King Black Dragon", "dks": "Dagannoth Kings", "anguish": "Necklace of anguish",
              "fury": "Amulet of fury", "torture": "Amulet of torture", "sire": "Abyssal Sire", "hydra": "Alchemical Hydra"}
 

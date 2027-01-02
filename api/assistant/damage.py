@@ -22,6 +22,8 @@ ARROWS = ((r"twisted bow|dark bow|scorching bow|venator bow", 60), (r"magic|3rd 
 # With diamond bolts (e): 10% of the hits ignore the defence and have a 15% higher maximum.
 BOLTS = ((r"zaryte|armadyl|dragon (?:hunter )?crossbow", 122), (r"rune crossbow", 105), (r"adamant crossbow", 105), (r"karil", 55), (r"mithril crossbow", 82), (r"steel crossbow", 64), (r"iron crossbow", 46))
 DIAMOND = (0.10, 1.15)
+# The best dart that fits: dragon, rune, adamant.
+DARTS = ((r"toxic", 35), (r"rosewood", 26), (r"", 17))
 NO_AMMO = re.compile(r"crystal bow|faerdhinen|craw|webweaver", re.I)
 # Max hit of the spell in the staff, from the Magic level.
 STAVES: tuple[tuple[str, Callable[[int], int]], ...] = (
@@ -32,6 +34,9 @@ AGAINST = ((r"^dragon hunter lance", "dragon", 1.2, 1.2), (r"^dragon hunter cros
            (r"^(?:arclight|emberlight)", "demon", 1.7, 1.7), (r"^scorching bow", "demon", 1.3, 1.3), (r"^keris", "kalphite", 1.0, 1.33))
 # These have an effect that is not in the numbers here.
 MORE = re.compile(r"blood moon|dual macuahuitl|soulreaper|noxious|venator bow|colossal blade|tonalztics|saradomin sword|blade of saeldor|inquisitor's mace|karil|verac|dharok|guthan|torag|glacial temotli|sulphur blades|tecpatl|burning claws|eclipse", re.I)
+# Good weapons that nobody sells.
+NOT_SOLD = ("Arclight", "Emberlight", "Crystal halberd", "Crystal bow", "Keris partisan", "Keris partisan of amascut")
+NOTES = {"Abyssal tentacle": "breaks after 10,000 attacks, and then the whip in it is lost"}
 SKIP = re.compile(r"chinchompas|salamander|unarmed|banner|gun|blaster|multi-style|bulwark", re.I)
 CRYSTAL = {"crystal helm": (0.05, 0.025), "crystal body": (0.15, 0.075), "crystal legs": (0.10, 0.05)}
 
@@ -92,7 +97,7 @@ def damage(name: str, weapon: Gear, style: str, player: Player, armour: dict[str
         elif kind == "bow":
             ammo, against = (0 if NO_AMMO.search(name) else _first(ARROWS, name)), "dstandard"
         elif "blowpipe" in name.lower():
-            ammo = 35
+            ammo = _first(DARTS, name)
         if ammo is None:
             return None  # unknown ammunition
         level = levels.get("Ranged", 1)
@@ -125,8 +130,10 @@ def damage(name: str, weapon: Gear, style: str, player: Player, armour: dict[str
     return best if best[0] else None
 
 
-def weapons(style: str, player: Player, everything: dict[str, Gear], stats: Callable[[str], Gear | None], price: Callable[[str], tuple[int, int] | None], target: Target | None, asked: list[tuple[str, Gear]] | None = None) -> str:
-    """`asked`: the weapons that the player named. They come first, also if he has them or cannot use them."""
+def weapons(style: str, player: Player, everything: dict[str, Gear], stats: Callable[[str], Gear | None], price: Callable[[str], tuple[int, int] | None], target: Target | None, asked: list[tuple[str, Gear]] | None = None,
+            source: Callable[[str], str] = lambda name: "") -> str:
+    """`asked`: the weapons that the player named. They come first, also if he has them or cannot use them.
+    `source`: where a weapon comes from, for players who cannot buy it."""
     own = player.items()
     levels = player.levels()
     coins = own.get("Coins", {}).get("quantity", 0) + 1000 * own.get("Platinum token", {}).get("quantity", 0)
@@ -163,15 +170,26 @@ def weapons(style: str, player: Player, everything: dict[str, Gear], stats: Call
 
     def line(name: str, result: tuple[float, list[float], str], extra: str = "") -> str:
         numbers = " / ".join(f"{x:.{1 if x >= 1 else 2}f}" for x in result[1])
-        return f"{name} ({result[2]}): {numbers}{extra}" + (" [also has an effect that is not in this number]" if MORE.search(name) else "")
+        return f"{name} ({result[2]}): {numbers}{extra}" + (" [also has an effect that is not in this number]" if MORE.search(name) else "") + (f" [{NOTES[name]}]" if name in NOTES else "")
+
+    def change(result: tuple[float, list[float], str]) -> str:
+        """For each enemy. One number for both said that the Twisted bow is 26% worse, but it is better against bosses."""
+        parts = [f"{100 * (x / y - 1):+.0f}%" for x, y in zip(result[1], have[0][0][1])]
+        return parts[0] if len(parts) == 1 else f"{parts[0]} against an easy monster, {parts[1]} against a boss"
+
+    def cost_text(cost: int) -> str:
+        if player.alone:
+            return f"worth {amount(cost)} coins"
+        return f"price {amount(cost)} coins, then he has {amount(coins - cost)} left" if cost <= coins else f"price {amount(cost)} coins: TOO EXPENSIVE now"
 
     have = sorted(((r, name) for name, numbers in mine.items() if numbers["slot"] in ("weapon", "2h") and (r := both(name, numbers))), reverse=True)
     now = have[0][0][0] if have else 0.0
     have = [x for x in have if x[0][0] >= 0.7 * now]  # not his pickaxe
     ironman = player.alone
     ready, later, close, seen = [], [], [], set()
+    named = {name for name, _ in asked or []}
     for name, numbers in everything.items():
-        if numbers["slot"] not in ("weapon", "2h") or name in own or not (cost := price(name)):
+        if numbers["slot"] not in ("weapon", "2h") or name in own or name in named or not (cost := price(name)):
             continue
         if not numbers["needs"] and max(numbers[a] for a in attack) >= 40:
             continue  # the wiki text does not tell the level, so he possibly cannot use it
@@ -180,40 +198,46 @@ def weapons(style: str, player: Player, everything: dict[str, Gear], stats: Call
         if not result or result[0] < now * 1.03 or (key := (round(result[0], 2), result[2])) in seen and cost[0] > coins:
             continue
         seen.add(key)
-        gain = f", {100 * (result[0] / now - 1):+.0f}%" if now else ""
+        gain = f": {change(result)}" if now else ""
         if allowed and ironman:
-            ready.append((result[0], line(name, result, f"{gain}, worth {amount(cost[0])} coins")))
+            ready.append((result[0], line(name, result, f"{gain}; {cost_text(cost[0])}. {source(name)}".rstrip(". "))))
         elif allowed and cost[0] <= coins:
-            ready.append((result[0], line(name, result, f"{gain}, {amount(cost[0])} coins, {max(1, round(100 * cost[0] / coins))}% of his money")))
+            ready.append((result[0], line(name, result, f"{gain}; {cost_text(cost[0])}")))
         elif not allowed:
             short = {skill: level for skill, level in numbers["needs"].items() if levels.get(skill, 99) < level}
             if short and all(level - levels[skill] <= 5 for skill, level in short.items()) and not any(done.get(q) in ("NOT_STARTED", "IN_PROGRESS") for q in numbers.get("quests", [])):
-                close.append((result[0], line(name, result, f"{gain}, {amount(cost[0])} coins{'' if ironman or cost[0] <= coins else ' (TOO EXPENSIVE now)'}, needs " + ", ".join(f"{level} {skill} (he has {levels[skill]})" for skill, level in short.items()))))
+                close.append((result[0], line(name, result, f"{gain}; {cost_text(cost[0])}; needs " + ", ".join(f"{level} {skill} (he has {levels[skill]})" for skill, level in short.items()))))
         else:
-            later.append((result[0], line(name, result, f"{gain}, {amount(cost[0])} coins: TOO EXPENSIVE now")))
+            later.append((result[0], line(name, result, f"{gain}; {cost_text(cost[0])}")))
     what = f"against {target['name']}" if target else "against an easy monster / against a boss with strong defence"
     head = [f"{style.capitalize()} weapons for this player, calculated damage for one second {what}. With his levels and best armour, with good ammunition, without potions and special attacks."]
     if style == "ranged":
         head.append("Crossbows are calculated with diamond bolts (e). Ruby bolts (e) do even more while a boss has many hitpoints.")
     head.append("He HAS: " + ("; ".join(line(name, r) for r, name in have[:3]) if have else f"no {style} weapon that this program can calculate") + ".")
     for name, numbers in asked or []:
+        if have and re.sub(r" \(.*", "", name).lower() == re.sub(r" \(.*", "", have[0][1]).lower():
+            continue  # his best one is in the line above
         result = both(name, numbers)
         if not result:
             head.append(f"{name}: this program cannot calculate it for {style}.")
             continue
         missing = [f"{level} {skill}" for skill, level in numbers["needs"].items() if levels.get(skill, 99) < level] + [q for q in numbers.get("quests", []) if done.get(q) in ("NOT_STARTED", "IN_PROGRESS")]
         cost = price(name)
-        facts = [f"{100 * (result[0] / now - 1):+.0f}% against his best one"] if now else []
-        facts.append("he HAS it" if any(re.sub(r" \(.*", "", n).lower() == re.sub(r" \(.*", "", name).lower() for n in own) else f"{amount(cost[0])} coins" if cost else "not on the Grand Exchange")
+        facts = [f"compared with his best one {change(result)}"] if now else []
+        facts.append("he HAS it" if any(re.sub(r" \(.*", "", n).lower() == re.sub(r" \(.*", "", name).lower() for n in own) else cost_text(cost[0]) if cost else "nobody sells it, he must get it himself")
         if missing:
             facts.append("CANNOT USE YET: needs " + ", ".join(missing))
         head.append("ASKED: " + line(name, result, " (" + "; ".join(facts) + ")"))
     if ready:
-        head.append(("Better, he has the levels. He must GET them himself, best first:\n" if ironman else "Better, and he can buy it now, best first:\n") + "\n".join(f"- {text}" for _, text in sorted(ready, reverse=True)[:5]))
+        head.append(("Better, he has the levels. He must GET them himself, best first:\n" if ironman else "Better, and he can buy it now, best first:\n") + "\n".join(f"- {text}" for _, text in sorted(ready, key=lambda x: ("CANNOT GET" in x[1], -x[0]))[:5]))
     else:
-        head.append(f"With {amount(coins)} coins, no weapon on the Grand Exchange is clearly better than the one that he has." if have and not ironman else "No weapon is clearly better than the one that he has." if have else f"With {amount(coins)} coins and his levels, this program found no {style} weapon on the Grand Exchange.")
+        head.append(f"With {amount(coins)} coins, no {'other ' if asked else ''}weapon on the Grand Exchange is clearly better than the one that he has." if have and not ironman else "No weapon is clearly better than the one that he has." if have else f"With {amount(coins)} coins and his levels, this program found no {style} weapon on the Grand Exchange.")
     if close:
         head.append("Better, but he needs a few more levels first:\n" + "\n".join(f"- {text}" for _, text in sorted(close, reverse=True)[:3]))
+    alone = [(result[0], line(name, result, (f": {change(result)}" if now else "") + f". {source(name)}".rstrip(". "))) for name in NOT_SOLD
+             if (numbers := everything.get(name)) and name not in own and name not in named and not price(name) and can(numbers) and (result := both(name, numbers)) and result[0] >= now * 1.1]
+    if alone:
+        head.append("Nobody sells these, he must get them himself:\n" + "\n".join(f"- {text}" for _, text in sorted(alone, reverse=True)[:2]))
     if later:
         head.append("Goals to save for:\n" + "\n".join(f"- {text}" for _, text in sorted(later, reverse=True)[:3]))
     if style == "magic":

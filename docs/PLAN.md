@@ -313,6 +313,7 @@ The player sees each step in Discord ("Reading: Vorkath/Strategies…"), and the
 |---|---|
 | `search_wiki` | Search with a query that the LLM writes. The search corrects typing errors and removes unwanted words ("non-melee") |
 | `quest_check` | All requirements of a quest compared with the player: levels, earlier quests in the correct order, items with their amounts, and the price of the missing ones. If the LLM leaves an item out of its list, the code adds it |
+| `quest_check` for a diary | Levels and quests of an achievement diary compared with the player |
 | `quest_steps` | The next steps of a quest, with the talk options, from the place that the player describes. The code keeps the last steps of each player for 3 days in memory, so "done" gives the next part. The plugin does not say how far a quest is, so the bot asks if it does not know |
 | `next_quests` | Quests that the player can do now, the ones that open the most other quests first. Also quests that are possible with a boost of at most 3 levels, and quests that are near |
 | `read_page` | Read one page, or the parts of it that fit |

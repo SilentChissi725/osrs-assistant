@@ -9,9 +9,10 @@ from search.query import Search
 from search.quests import label
 
 from .damage import weapons
-from .marks import mark
+from .diaries import diary_check
+from .marks import SKILLS, mark
 from .money import KINDS, money_makers
-from .player import STYLES, Player
+from .player import STYLES, Player, amount
 from .prices import Prices
 from .quests import Quests
 from .steps import Place, next_steps, read_steps
@@ -20,7 +21,7 @@ MAX_RESULT = 6500  # characters for one lookup
 
 # The model must see this text: the form of its plan forces the names, but the model does not see the form.
 GUIDE = """search_wiki {"query"}: search the OSRS Wiki. Write a short, clear query with the correct names of the game.
-quest_check {"quest"}: all requirements of one quest compared with this player: levels, earlier quests, items in the bank. Use it for "can I do", "what do I need", and questions about the items. Not for "how do I start".
+quest_check {"quest"}: all requirements of one quest compared with this player: levels, earlier quests, items in the bank. Use it for "can I do", "what do I need", and questions about the items. Not for "how do I start". Also for an achievement diary: "Hard Ardougne Diary".
 quest_steps {"quest", "last"}: how to start a quest, and its next steps. Use it for "how do I start", "what now", "next step" and "I did ...". It knows which steps the player got before. "last" is what the player did last, in his own words, also if he waits for something. Empty if he only says "done" or "what now".
 next_quests {}: which quests this player can do now, and which are near.
 read_page {"page", "about"}: read one wiki page. Good pages: "<Boss>/Strategies" for gear and tactics, "<Item>" for stats and sources, "<Skill> training", "Money making guide". "about" says which part you need.
@@ -30,7 +31,7 @@ weapons {"style", "against", "names"}: which melee, ranged or magic weapon does 
 my_items {"names"}: how many of some items the player has. Example: "shark, prayer potion". Empty: the most valuable items.
 my_progress {"about", "words"}: diaries, combat achievements, slayer or the quest list of this player. "words" is a name, or empty for a list.
 my_kills {}: how often the player killed each boss. Use it to know if the player is a beginner at bosses.
-money_makers {"kind"}: the most profitable methods that this player can do now, with the profit for one hour at current prices. "kind" is any, skilling, combat, or combat for beginners (use this one if the player is new to bosses). Use it for each question about making money.
+money_makers {"kind"}: the most profitable methods that this player can do now, with the profit for one hour at current prices. "kind" is any, skilling, combat, afk (relaxed, few clicks), or combat for beginners (use this one if the player is new to bosses). Use it for each question about making money.
 prices {"names"}: current Grand Exchange prices. Example: "Rune crossbow, Dragon bones"."""
 
 _text = {"type": "string", "maxLength": 120}
@@ -91,6 +92,11 @@ class Tools:
         tool = call["tool"]
         if (tool.startswith("my_") or tool in ("upgrades", "weapons")) and not self.player:
             return "No account of the player is linked. General advice only. The player can link one with /register."
+        if tool == "quest_check" and "diary" in call["quest"].lower() and self.player:
+            text, page = diary_check(self.search, call["quest"], self.player, self.quests)
+            if page:
+                self._opened(page, "https://oldschool.runescape.wiki/w/" + page.replace(" ", "_"))
+            return text
         if tool == "quest_check":
             text, page = self.quests.check(label(re.sub(r"(?i)/(quick|full) guide$", "", self._title(call["quest"]) or call["quest"])))
             if page:
@@ -108,7 +114,7 @@ class Tools:
             return self.player.gear(call["style"], self.search.gear)
         if tool == "weapons":
             target = self.search.monster(call["against"]) if call["against"].strip() else None
-            text = weapons(call["style"], self.player, self.search.all_gear(), self.search.gear, self._weapon_price, target, self._named(call["names"]))
+            text = weapons(call["style"], self.player, self.search.all_gear(), self.search.gear, self._weapon_price, target, self._named(call["names"]), self._source)
             if call["against"].strip() and not target:
                 text = f'The defence of "{call["against"]}" is not known. General numbers:\n{text}'
             return text + ("\nThis player is an ironman: he cannot buy these. Prices only show how rare they are." if self.player.alone else "")
@@ -141,6 +147,49 @@ class Tools:
             if numbers and numbers["slot"] in ("weapon", "2h"):
                 found.append((title, numbers))
         return found
+
+    def complete(self, calls: list[dict[str, Any]], text: str) -> list[dict[str, Any]]:
+        """If the player compares weapons, calculate them. The small model often reads only their pages, and then guesses which one is better."""
+        if not self.player:
+            return calls
+        low = f" {text.lower()} "
+        everything = self.search.all_gear()
+        fits = lambda name: everything.get(name, {}).get("slot") in ("weapon", "2h") and len(name) > 5  # noqa: E731
+        named = [name for name in self.search.meant(text).values() if fits(name)]
+        for name in sorted(filter(fits, everything), key=len, reverse=True):
+            if name.lower() in low and re.search(rf"(?<!\w){re.escape(name.lower())}(?!\w)", low):
+                low = low.replace(name.lower(), " | ")
+                named.append(name)
+        named = list(dict.fromkeys(named))[:4]
+        if not named or (len(named) == 1 and not re.search(r"better|worth|upgrade|best|\bbuy\b|compare|\bvs\b|versus|replace|\binto\b|\bdps\b", low)):
+            return calls
+        against = ""
+        for page in sorted(pages := self.search.names(low), key=lambda p: -pages[p]):
+            if (monster := self.search.monster(title := self.search.pages[page][0])) and monster["hitpoints"] >= 100:
+                against = title
+                break
+        made = []
+        for style in STYLES:
+            names = [name for name in named if _style(everything[name]) == style]
+            if names:
+                old = next((c for c in calls if c["tool"] == "weapons" and c["style"] == style), {})
+                made.append({"tool": "weapons", "style": style, "against": old.get("against") or against, "names": ", ".join(names)})
+        rest = [c for c in calls if not (c["tool"] == "weapons" and c["style"] in {m["style"] for m in made}) and not (c["tool"] == "read_page" and self._title(c["page"]) in named)]
+        return (made + rest)[:4]
+
+    def _source(self, name: str) -> str:
+        """One sentence of the wiki about where an item comes from, and the Slayer level of the monster."""
+        page = self.search.page_of(name)
+        first = self.search.db.execute("SELECT text FROM parts WHERE page = ? ORDER BY id LIMIT 1", (page,)).fetchone() if page else None
+        sentence = next((s for s in re.split(r"(?<=[.])\s|\n", first[0]) if not re.match(r"[a-z]", s) and re.search(r"\bdrop|reward|created|\bmade\b|combin|purchased|obtained|received", s)), "") if first else ""
+        slayer = self.player.levels().get("Slayer", 99) if self.player else 99
+        for word in dict.fromkeys(re.findall(r"[A-Z][\w']+(?: [A-Z][\w']+)*", sentence)):
+            other = self.search.page_of(word)
+            text = self.search.db.execute("SELECT text FROM parts WHERE page = ? ORDER BY id LIMIT 1", (other,)).fetchone() if other else None
+            level = re.search(r"Slayer level needed: (\d+)", text[0]) if text else None
+            if level and int(level[1]) > slayer:
+                return f"CANNOT GET IT YET: {word} needs {level[1]} Slayer, he has {slayer}"
+        return " ".join(sentence.split("\n")[-1].split())[:230]
 
     def _weapon_price(self, name: str) -> tuple[int, int] | None:
         """Many weapons are sold without charges, and then they have a different name."""
@@ -214,11 +263,39 @@ class Tools:
         quest, _, guide = page.partition("/")
         if guide.lower().endswith("guide") and not self.search.page_of(page) and (name := self.quests.name(label(self._title(quest) or quest))):
             page = self.quests.known[name]["page"] + "/Quick guide"  # "Dragon Quest 2/Quick guide"
+        skill = re.match(rf"(?i)({SKILLS})\b.*(?:training|experience|guide|methods|level)", page)
+        if skill and not self.search.page_of(page):
+            page = f"Pay-to-play {skill[1].capitalize()} training"  # "Magic experience guide"
         found = self.search.read(page, about, MAX_RESULT)
         if not found:
             return f'There is no page "{page}".\n' + self._search(f"{page} {about}")
+        title = found["title"]
         self._opened(found["title"], found["link"])
         text = "\n\n".join(f"[{found['title']}{' > ' + heading if heading else ''}]\n{part}" for heading, part in found["parts"])
         shown = {heading for heading, _ in found["parts"]}
         more = [h for h in found["headings"] if h not in shown][:25]
+        text += self._about_item(title, text)
+        if re.search(r"(?:may|can) (?:also )?refer to", text[:400]):
+            # A list of meanings: the model explained "pure" from one line.
+            word = title.split(" (")[0].lower()
+            for other in [o for o in dict.fromkeys(re.findall(r"^- ([^,\n]+),", text, re.M)) if word in o.lower()][:3]:
+                if part := self.search.read(other, "", 1200):
+                    self.pages[part["title"]] = part["link"]
+                    text += f"\n\n[{part['title']}]\n{part['parts'][0][1][:1200]}"
         return text + (f"\n\nOther parts of this page: {'; '.join(more)}" if more else "")
+
+    def _about_item(self, title: str, text: str) -> str:
+        """What the page of an item does not say: the price of now, and the whole row of quests before it."""
+        added = ""
+        if self.player and not self.player.alone and (price := self.prices.exact(title)):
+            added += f"\n[Price on the Grand Exchange now: {amount(price[0])} coins]"
+        if self.search.gear(title):
+            names = "|".join(re.escape(name) for name in sorted(self.quests.known, key=len, reverse=True))
+            if names and (quest := re.search(rf"complet\w+ (?:of )?(?:the )?(?:entire |whole )?({names})(?!\w)", text)):
+                added += f"\n[{self.quests.chain(quest[1])}]"
+        return added
+
+
+def _style(numbers: dict[str, Any]) -> str:
+    kind = numbers.get("kind", "")
+    return "ranged" if kind in ("bow", "crossbow", "thrown") else "magic" if "powered" in kind else "melee"

@@ -10,36 +10,36 @@ from typing import Any
 
 Talk = list[tuple[str, str, str]]  # question, what a good answer has, what is a mistake
 
-BUY = r"(?i)buy (?:it|one|them|an?|the) [^.]{0,40}grand exchange"
+BUY = r"buy (?:it|one|them|an?|the) [^.]{0,40}grand exchange"
 
 QUESTIONS: list[tuple[str, Talk]] = [
     ("new", [("started about two weeks ago, what should i do next?", "", r"(?i)vorkath|zulrah|dragon slayer ii")]),
     ("new", [("whats the best melee weapon i can use right now", r"(?i)adamant|mithril|rune", r"(?i)whip|fang|dragon scimitar (?:is|now)")]),
     ("new", [("how do i make money as a new player", "", r"(?i)vorkath|zulrah|graardor|titans")]),
     ("new", [("which quests should i do first", "", r"(?i)monkey madness ii|song of the elves")]),
-    ("new", [("how do i get barrows gloves and am i close?", r"(?i)recipe for disaster", ""), ("ok which part do i start with", r"(?i)cook", "")]),
-    ("new", [("what even is a pure", r"(?i)defen[cs]e", "")]),
-    ("middle", [("returning player here, what should i focus on with this account", "", "")]),
-    ("middle", [("should i buy a fang or keep my whip", r"(?i)fang", ""), ("and which one is better against general graardor", r"(?i)fang|whip", "")]),
-    ("middle", [("is it worth it to turn my whip into a tentacle", r"(?i)tentacle", "")]),
+    ("new", [("how do i get barrows gloves and am i close?", r"(?i)recipe for disaster", r"(?i)eye of newt[^\n]*coins|fishbowl"), ("ok which part do i start with", r"(?i)cook", r"give you \.")]),
+    ("new", [("what even is a pure", r"(?i)defen[cs]e|combat pure", "")]),
+    ("middle", [("returning player here, what should i focus on with this account", "", r"(?i)mokhaiotl")]),
+    ("middle", [("should i buy a fang or keep my whip", r"(?i)82", ""), ("and which one is better against general graardor", r"(?i)fang", r"(?i)whip\W* is (?:currently )?(?:your |the )?better")]),
+    ("middle", [("is it worth it to turn my whip into a tentacle", r"(?i)10,000|break|lost|lose|degrade", r"(?i)87 slayer")]),
     ("middle", [("i want a better ranged weapon, max 5m", r"(?i)blowpipe|crossbow|ballista|shortbow", r"(?i)buy [^.]{0,30}twisted bow")]),
-    ("middle", [("fastest way from 80 to 90 magic?", "", "")]),
-    ("middle", [("something afk i can do while working, like motherlode mine", "", r"(?i)vorkath|zulrah")]),
-    ("middle", [("do i really need desert treasure for barrows gloves", r"(?i)yes|need|require|finished|completed", "")]),
+    ("middle", [("fastest way from 80 to 90 magic?", r"(?i)burst|barrage", "")]),
+    ("middle", [("something afk i can do while working, like motherlode mine", "", r"(?i)vorkath|zulrah|blast furnace")]),
+    ("middle", [("do i really need desert treasure for barrows gloves", r"(?i)^\W*yes|you (?:do )?need|is (?:needed|required)|already finished", r"(?i)^\W*no\b|do not need")]),
     ("middle", [("which slayer master should i use", r"(?i)duradel|nieve|steve|konar|chaeldar", "")]),
     ("middle", [("whats a good boss to learn first", "", r"(?i)start with (?:the )?(?:corporeal|nex|general graardor)")]),
-    ("middle", [("how do i beat jad", r"(?i)protect from|pray", "")]),
-    ("middle", [("am i missing anything for the hard ardougne diary", "", "")]),
-    ("high", [("is the blowpipe better than my bowfa for zulrah", r"(?i)bow of faerdhinen|bowfa", "")]),
+    ("middle", [("how do i beat jad", r"(?i)protect from|pray", r"(?i)salve")]),
+    ("middle", [("am i missing anything for the hard ardougne diary", r"(?i)72", r"(?i)- \W*(?:rune mysteries|watchtower|tower of life|legends)")]),
+    ("high", [("is the blowpipe better than my bowfa for zulrah", r"(?i)bow of faerdhinen|bowfa", r"(?i)^\W*yes")]),
     ("high", [("best weapon i can buy for cerberus", r"(?i)fang|rapier|bludgeon|macuahuitl|arclight|emberlight", r"(?i)buy [^.]{0,30}scythe")]),
     ("high", [("is a dhcb worth it for vorkath if i already have bowfa", r"(?i)dragon hunter crossbow", "")]),
-    ("high", [("what should i upgrade first with my money", "", r"(?i)twisted buckler|masori body")]),
-    ("high", [("tbow or scythe first?", r"(?i)twisted bow", "")]),
-    ("high", [("am i ready for toa", r"(?i)tombs of amascut|beneath cursed sands", "")]),
-    ("ironman", [("whats the next weapon i should go for", "", BUY)]),
-    ("ironman", [("how do i get a dragon defender", r"(?i)warriors.? guild|cyclop", BUY)]),
-    ("ironman", [("easiest way to get a good ranged weapon", "", BUY)]),
-    ("ironman", [("where do i get ranarrs", r"(?i)farm|seed|drop|herb", BUY)]),
+    ("high", [("what should i upgrade first with my money", r"(?i)fang|rapier", r"(?i)27%|twisted buckler|masori body")]),
+    ("high", [("tbow or scythe first?", r"(?i)twisted bow", r"(?i)less damage against (?:tough |strong )?boss")]),
+    ("high", [("am i ready for toa", r"(?i)tombs of amascut|beneath cursed sands", r"(?i)whip[^.]*crystal body")]),
+    ("ironman", [("whats the next weapon i should go for", "", r"(?i)(?:aim for|go for|get) [^.]{0,15}noxious|" + BUY)]),
+    ("ironman", [("how do i get a dragon defender", r"(?i)warriors.? guild|cyclop", "(?i)" + BUY)]),
+    ("ironman", [("easiest way to get a good ranged weapon", "", "(?i)" + BUY)]),
+    ("ironman", [("where do i get ranarrs", r"(?i)farm|seed|drop|herb", "(?i)" + BUY)]),
 ]
 
 

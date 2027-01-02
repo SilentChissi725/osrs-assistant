@@ -9,6 +9,7 @@ from .player import Player, amount
 
 STATES = {"FINISHED": "finished", "IN_PROGRESS": "started, not finished", "NOT_STARTED": "not started"}
 
+FAR = 6  # with more missing levels and quests than this, a list of 30 items does not help
 BOOST = 3  # Common boosts, such as a stew or a potion, give at least this.
 # Different items for the same work.
 SAME = {"saw": ("crystal saw", "amy's saw"), "hammer": ("imcando hammer",), "secateurs": ("magic secateurs",), "rope": ("bow rope",)}
@@ -113,6 +114,21 @@ class Quests:
             return []
         return [item["names"][0] for item in self.known[name]["items"] if item["exact"] and not item["later"] and self._count(item["names"], True) < item["count"]]
 
+    def chain(self, name: str) -> str:
+        """All quests that come before this one, for "do I need X for Y"."""
+        seen: list[str] = []
+
+        def walk(quest: str) -> None:
+            for earlier in self.known.get(quest, {}).get("quests", []):
+                if earlier not in seen:
+                    walk(earlier)
+                    seen.append(earlier)
+
+        walk(name)
+        seen = list(dict.fromkeys(seen))
+        state = f" ({STATES.get(self.state(name) or '', 'state unknown')} by the player)" if self.player else ""
+        return f"It needs the quest {name}{state}." + (f" {name} needs ALL these quests before: {', '.join(seen)}." if seen else "")
+
     def missing(self, name: str) -> str:
         """Short, for the steps. The player can also have these items in a place that the plugin does not see."""
         if not self.own or self.state(name) == "FINISHED":
@@ -197,9 +213,12 @@ class Quests:
             lines.append("Earlier quests: " + ("; ".join(quest["quests"]) or "none") + ".")
         if quest["other"] and state != "FINISHED":
             lines.append("Other requirements, not checked: " + _list(quest["other"]) + ".")
-        if quest["items"]:
+        far = state != "FINISHED" and self.player and self.levels and len(self.short(name)) + len(self.before(name) if self.states else []) > FAR
+        if far:
+            lines.append(f"He is FAR from this quest. Do not list items now: say what he must do first. The quest needs {len(quest['items'])} items later.")
+        elif quest["items"]:
             lines.append(self._items(quest["items"]))
-        if quest["recommended"]:
+        if quest["recommended"] and not far:
             lines.append("Recommended: " + _list(quest["recommended"])[:700] + ".")
         if quest["kills"]:
             lines.append("Must kill: " + _list(quest["kills"])[:500] + ".")
