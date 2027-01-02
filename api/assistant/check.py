@@ -1,6 +1,7 @@
 """Shows how the language model thinks and answers. It uses an invented player, so the result has no personal data.
 
     docker exec OSRS-Assistant assistant-check            all questions
+    docker exec OSRS-Assistant assistant-check players    questions of real players, for four accounts
     docker exec OSRS-Assistant assistant-check "a question"
 """
 
@@ -18,6 +19,7 @@ from typing import AsyncIterator
 
 from search.query import Box, Search
 
+from . import player_questions
 from .agent import Model, ask
 from .model import LlamaServer, ModelProblem
 from .player import Player
@@ -121,14 +123,16 @@ class Noted(Tools):
 
     async def run(self, call: dict) -> str:
         text = await super().run(call)
-        if call["tool"] in ("prices", "money_makers"):
-            self.numbers.append(text[:1500])
+        if call["tool"] in ("prices", "money_makers", "weapons", "upgrades"):
+            self.numbers.append(text[:2500])
         return text
 
 
 def test_data(wiki: Search, kind: str = "normal") -> dict:
+    """`kind`: an account type, or a name in player_questions.accounts."""
     quests = [{"name": name, "state": "NOT_STARTED" if name in NOT_FINISHED else "FINISHED"} for name in wiki.quests()]
-    return {**PLAYER, "accountTypeName": kind, "quests": {"finished": len(quests) - len(NOT_FINISHED), "total": len(quests), "questPoints": 240, "entries": quests}}
+    middle = {**PLAYER, "accountTypeName": "normal", "quests": {"finished": len(quests) - len(NOT_FINISHED), "total": len(quests), "questPoints": 240, "entries": quests}}
+    return player_questions.accounts(middle, list(wiki.quests())).get(kind, {**middle, "accountTypeName": kind})
 
 
 async def talk_with(model: Model, wiki: Search, prices: Prices, talk: list[tuple[str, str, str]], kind: str = "normal") -> AsyncIterator[Result]:
@@ -191,13 +195,28 @@ async def main() -> int:
     if not await ready(model, box):
         return 1
     wiki = box.fresh()
-    talks = [[(q, "", "") for q in sys.argv[1:]]] if sys.argv[1:] else TALKS  # your own questions are one conversation
-    results = []
-    for talk in talks:
-        async for result in talk_with(model, wiki, prices, talk):
+    if sys.argv[1:] == ["players"]:
+        talks = player_questions.QUESTIONS
+    else:
+        talks = [("normal", [(q, "", "") for q in sys.argv[1:]])] if sys.argv[1:] else [("normal", talk) for talk in TALKS]  # your own questions are one conversation
+    players = talks is player_questions.QUESTIONS
+    if players:
+        print(f"{sum(len(talk) for _, talk in talks)} questions. This takes about 10 minutes.", flush=True)
+    results, kept = [], []
+    for number, (kind, talk) in enumerate(talks):
+        if len(talks) > 1 and (number == 0 or talks[number - 1][0] != kind):
+            kept.append(f"\n######## Account: {kind}")
+            print(kept[-1], flush=True)
+        async for result in talk_with(model, wiki, prices, talk, kind):
             results.append(result)
+            kept.append("\n" + report(result) + "".join(f"\n  NUMBERS: {text}" for text in result.numbers))
             print("\n" + report(result), flush=True)
     print("\n" + summary(results))
+    if players:
+        file = Path(os.environ.get("CHECK_FOLDER", "/data/Check")) / "players.txt"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(summary(results) + "\n" + "\n".join(kept) + "\n", "utf-8")
+        print(f"All answers, with the numbers that the model saw, are in {file.name}, in the folder Check.")
     return 0
 
 

@@ -5,8 +5,8 @@ Read this file at the start of each work session. Update it at the end of each w
 ## Now
 
 - **Milestone:** M3, text answers. Small parts of M1 and M2 are open
-- **State:** the model test is done. Gemma 4 12B stays. The errors that it made in the test are corrected and wait for the next update
-- **Next step:** owner merges `gemma-fixes` and updates the container. Then voice (M4), when the owner wants to test voice. Until then: parts of M4 that need no voice test, or the price functions (M7). Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC
+- **State:** Gemma 4 12B stays. New: `/ask` gives tips for weapons, with calculated damage. `assistant-check players` asks 29 questions in the style of real players, for four invented accounts
+- **Next step:** owner merges `weapons`, updates the container, runs `assistant-check players` and sends the output. Claude reads each answer. Then the market trends (M7). Voice (M4) only when the owner wants to test voice. Later: the price log misses 1 old hour, find out which one and why. Open in M1: a friend links a PC
 
 ## Session rules
 
@@ -94,7 +94,9 @@ Read this file at the start of each work session. Update it at the end of each w
 - [ ] `/note`
 - [x] `/ask` with hidden reply and `/forget`
 - [x] Conversation memory
-- [ ] Model test. Owner selects the model
+- [x] Model test. Owner selects the model
+- [x] Tips for weapons
+- [ ] `assistant-check players` on the server, each answer read
 
 ### M4 Voice
 - [ ] Collect real recordings of the wake phrase and of normal talk. The players must agree
@@ -154,6 +156,7 @@ States: open, fixed, watching.
 | 21 | `/ask` answers English questions in German | Real questions of the owner | 2 | Our error. The instructions had the example "German question, German answer", and the model used it always | | The code finds the language and orders it at the end of each question. Test: `test_the_answer_has_the_language_of_the_question` | watching |
 | 22 | `/ask` suggests a Masori body instead of a Crystal body | Real question of the owner | 1 | The upgrade list compared numbers only. Crystal armour makes the crystal bow and the Bow of faerdhinen stronger | | Armour stays if its effect names a weapon that the player has | fixed |
 | 23 | `/ask` suggests a Twisted buckler as first upgrade to a player with a Bow of faerdhinen | Real question of the owner | 1 | The bow needs both hands, so he cannot use a shield. The list also showed the numbers of the new item and not the difference, so small gains looked large | | No shields if the best weapon is two-handed. The list shows the change against the item of now, and marks a SMALL gain | watching |
+| 24 | The levels for 177 items were missing or wrong: Ancestral without 75 Magic, Dragon scimitar with "64 Magic" | Found while we made the weapon list | 1 | The program knew only 3 ways in which the wiki writes a level. The wiki has more: "level 65 in Ranged", "Attack and Strength levels of 75", "must have 70 Attack" | | More ways. Strong weapons without a level are not suggested. Test: `test_the_levels_of_gear` | fixed |
 
 ## Session notes
 
@@ -196,6 +199,8 @@ States: open, fixed, watching.
 | 2027-01-01 | Conversation memory: 30 minutes, and no end while the player is in a voice channel (at most 6 hours) | Owner's request, mostly for quests. Before: 15 minutes |
 | 2027-01-01 | Requirements of quests are compared in code, not by the LLM | The owner uses the bot mostly for quests, and B5: no number work in the LLM. All 209 quests of the plugin have a wiki page with readable requirements |
 | 2027-01-01 | Gemma 4 12B stays the language model | Model test with 40 questions, each answer read. Good answers: Gemma 26, Qwen 10. Wrong or misleading: Gemma 5, Qwen 13. Gemma was also faster. Qwen invented items, bosses and quests. The test was not blind, because the key came together with the answers |
+| 2027-01-02 | Code calculates the damage of weapons. The LLM only explains it | B5: no number work in the LLM. The formulas are on the wiki |
+| 2027-01-02 | Test with our own questions and with questions in the style of real players. The owner does not have to invent questions | Owner's request. Order of work: weapons, then market trends, voice later |
 
 ## Measurements
 

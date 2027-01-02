@@ -90,6 +90,12 @@ docker exec OSRS-Assistant assistant-check
 docker exec OSRS-Assistant assistant-check "best gear for zulrah, cheap"
 ```
 
+This one asks 29 questions in the style of real players, for four invented accounts. It takes about 10 minutes. The answers are also in `Check/players.txt` in the appdata folder:
+
+```bash
+docker exec OSRS-Assistant assistant-check players
+```
+
 For each question it shows what the model understood, what it looked up, the answer and the time.
 
 To compare two models with the same 40 questions:

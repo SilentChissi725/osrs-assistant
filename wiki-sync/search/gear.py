@@ -19,14 +19,15 @@ def _needs(code: str) -> dict[str, int]:
     text = re.sub(r"\[\[(?:[^\[\]|]*\|)?([^\[\]]*)\]\]", r"\1", text)
     for sentence in re.split(r"(?<=[.])\s", text):
         needs: dict[str, int] = {}
-        if not re.search(r"requir|\bneed", sentence, re.I):
+        if not re.search(r"requir|\bneed|wield|\bwear|\bworn|equip", sentence, re.I):
             continue
         # "70 Ranged and Defence": the number is for both.
-        for level, skills in re.findall(rf"(\d{{1,2}}) ((?:(?:{COMBAT})(?:, | and |, and )?)+)", sentence):
+        for level, skills in re.findall(rf"(\d{{1,2}}) (?:in )?((?:(?:{COMBAT})(?:, | and |, and )?)+)", sentence):
             for skill in re.findall(COMBAT, skills):
                 needs.setdefault(skill, int(level))
-        for skill, level in re.findall(rf"({COMBAT}) level of (?:at least )?(\d{{1,2}})", sentence):
-            needs.setdefault(skill, int(level))
+        for skills, level in re.findall(rf"((?:(?:{COMBAT})(?:, | and |, and )?)+) levels? (?:of )?(?:at least )?(\d{{1,2}})", sentence):
+            for skill in re.findall(COMBAT, skills):
+                needs.setdefault(skill, int(level))
         if needs:
             return needs
     return {}
@@ -49,6 +50,17 @@ def _effect(code: str) -> str:
     return ""
 
 
+def _quests(code: str) -> list[str]:
+    """The quests that an item needs: "can only be wielded by players who have completed the [[Monkey Madness I]] quest"."""
+    name = re.search(r"^.{0,40}'''", code, re.M)
+    text = re.sub(r"<!--.*?-->|<ref[^>]*/>|<ref.*?</ref>|\{\{[^{}]*\}\}", "", code[name.start() if name else 0:].split("\n==")[0][:2500], flags=re.S)
+    found = []
+    for sentence in re.split(r"(?<=[.])\s", text):
+        if re.search(r"complet", sentence, re.I) and re.search(r"wield|equip|wear|worn", sentence, re.I):
+            found += [link.split("#")[0].strip() for link in re.findall(r"\[\[([^\[\]|]+)", sentence)]
+    return found  # index.py keeps only the names of quests
+
+
 def gear(code: str) -> tuple[str, str, str, str] | None:
     """An item can have more versions. Then the best one counts: charged, not broken."""
     box = _find(code, "Infobox Bonuses")
@@ -65,4 +77,10 @@ def gear(code: str) -> tuple[str, str, str, str] | None:
         if not best or sum(now.values()) > sum(best.values()):
             best = now
     slot = next((named[k] for k in ("slot", "slot1") if named.get(k)), "").lower()
-    return (slot, json.dumps(_needs(code)), json.dumps(best), _effect(code)) if slot else None
+    if not slot:
+        return None
+    facts: dict[str, object] = dict(best)
+    if slot in ("weapon", "2h"):
+        speed = next((named[k] for k in ("speed", "speed1") if named.get(k)), "")
+        facts |= {"speed": int(speed) if speed.isdigit() else 0, "kind": next((named[k] for k in ("combatstyle", "combatstyle1") if named.get(k)), "").lower()}
+    return slot, json.dumps(_needs(code)), json.dumps(facts | {"quests": _quests(code)}), _effect(code)

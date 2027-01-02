@@ -339,6 +339,12 @@ class Search:
         rows = self.db.execute("SELECT page, slot, needs, bonuses, effect FROM gear").fetchall()
         return {self.pages[page][0]: {"slot": slot, "needs": json.loads(needs), **json.loads(bonuses), "effect": effect} for page, slot, needs, bonuses, effect in rows}
 
+    def monster(self, name: str) -> dict[str, Any] | None:
+        """The defence of a monster, for the damage of a weapon against it."""
+        page = self.page_of(name) or self.page_of(self.correct(name))
+        row = self.db.execute("SELECT stats FROM monsters WHERE page = ?", (page,)).fetchone() if page else None
+        return {"name": self.pages[page][0], **json.loads(row[0])} if row else None
+
     def quests(self) -> dict[str, dict[str, Any]]:
         """All quests with their requirements, see quests.py."""
         return {name: {"page": self.pages[page][0], **json.loads(quest)} for page, name, quest in self.db.execute("SELECT page, name, quest FROM quests")}
